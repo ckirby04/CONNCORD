@@ -1,0 +1,32 @@
+{
+  "tacrolimus": {
+    "primary_targets": ["FKBP1A", "PPP3CA", "PPP3CB"],
+    "pathway": "calcineurin/NFAT",
+    "resistance_markers": ["FKBP1A_low", "calcineurin_bypass"],
+    "sensitivity_markers": ["FKBP1A_high"]
+  },
+  "belatacept": {
+    "primary_targets": ["CD80", "CD86"],
+    "pathway": "CD28_costimulation",
+    "resistance_markers": ["RPTOR_high", "RICTOR_high", "TSC1_low", "TSC2_low"],
+    "sensitivity_markers": ["CD28_high", "mTOR_low"]
+  },
+  "iscalimab": {
+    "primary_targets": ["CD40"],
+    "pathway": "CD40_CD40L",
+    "resistance_markers": ["FKBP1A_high"],
+    "sensitivity_markers": ["CD40_high", "CD40L_high"]
+  },
+  "everolimus": {
+    "primary_targets": ["MTOR", "RPTOR", "RICTOR"],
+    "pathway": "mTOR",
+    "resistance_markers": [],
+    "sensitivity_markers": ["RPTOR_high", "RICTOR_high", "TSC1_low"]
+  },
+  "MMF": {
+    "primary_targets": ["IMPDH1", "IMPDH2"],
+    "pathway": "purine_synthesis",
+    "resistance_markers": ["IMPDH2_low"],
+    "sensitivity_markers": ["IMPDH2_high"]
+  }
+}

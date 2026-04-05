@@ -1,0 +1,43 @@
+# Patient data — NEVER commit
+data/raw/
+data/processed/
+data/clinical/
+data/tcr/
+*.h5ad
+*.rds
+*.fastq.gz
+*.bam
+*.h5
+
+# Environment
+.env
+.venv/
+venv/
+
+# Model weights
+models/weights/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.egg
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Jupyter
+.ipynb_checkpoints/
+
+# FAISS index (large binary)
+*.faiss
