@@ -27,9 +27,11 @@ app.add_middleware(
 )
 
 # Routers
-from api.routers import rag
+from api.routers import rag, classifier, clonotype
 
 app.include_router(rag.router, prefix="/v1/rag")
+app.include_router(classifier.router, prefix="/v1/classify")
+app.include_router(clonotype.router, prefix="/v1/clonotype")
 
 
 @app.get("/health")
