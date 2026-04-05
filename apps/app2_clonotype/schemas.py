@@ -21,6 +21,10 @@ class ClonotypePrediction(BaseModel):
     borderline_flag: bool = False
     component_scores: Dict[str, float] = Field(default_factory=dict)
     flag_for_expert_review: bool = False
+    alloreactivity_confidence: str = "insufficient_data"
+    n_database_supporting_clones: int = 0
+    top_database_match_cdr3: Optional[str] = None
+    top_database_match_similarity: Optional[float] = None
 
 
 class ExpansionDetectionResult(BaseModel):

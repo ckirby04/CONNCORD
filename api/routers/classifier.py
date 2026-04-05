@@ -29,21 +29,21 @@ def predict_rejection(patient_id: str = "TXP-001", use_mock: bool = True):
             raise HTTPException(status_code=501, detail="Real data mode not implemented")
 
         sample_id = adata.obs["sample_id"].iloc[0]
-        sample = prepare_sample(adata, sample_id, pathway_dim=30, interaction_dim=50)
+        sample = prepare_sample(adata, sample_id, pathway_dim=30, tcr_dim=50)
 
         n_genes = sample["cell_expr"].shape[1]
 
         # Train on the fly (in production, load pre-trained checkpoint)
         if _trainer is None:
             _trainer = RejectionClassifierTrainer(
-                n_genes=n_genes, pathway_dim=30, interaction_dim=50
+                n_genes=n_genes, pathway_dim=30, tcr_dim=50
             )
             # Quick training on this sample (POC only)
             for _ in range(10):
                 _trainer.train_step(
                     cell_expr=sample["cell_expr"],
                     pathway_scores=sample["pathway_scores"],
-                    interaction_feats=sample["interaction_feats"],
+                    tcr_feats=sample["tcr_feats"],
                     rejection_label=sample["rejection_label"],
                     banff_label=sample["banff_label"],
                     response_label=sample["response_label"],
@@ -52,7 +52,7 @@ def predict_rejection(patient_id: str = "TXP-001", use_mock: bool = True):
         pred = _trainer.predict(
             sample["cell_expr"],
             sample["pathway_scores"],
-            sample["interaction_feats"],
+            sample["tcr_feats"],
         )
 
         return RejectionPrediction(

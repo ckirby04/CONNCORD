@@ -12,9 +12,9 @@ from fastapi.staticfiles import StaticFiles
 load_dotenv()
 
 app = FastAPI(
-    title="Transplant AI Platform",
-    version="0.1.0",
-    description="Precision transplant immunology AI platform with RAG-based immunosuppression advisor.",
+    title="AlloScan Platform",
+    version="0.2.0",
+    description="AlloScan — Precision transplant immunology AI platform with TCR similarity database, rejection classifier, and RAG-based immunosuppression advisor.",
 )
 
 # CORS for frontend
@@ -27,20 +27,23 @@ app.add_middleware(
 )
 
 # Routers
-from api.routers import rag, classifier, clonotype
+from api.routers import rag, classifier, clonotype, tcr_db
 
 app.include_router(rag.router, prefix="/v1/rag")
 app.include_router(classifier.router, prefix="/v1/classify")
 app.include_router(clonotype.router, prefix="/v1/clonotype")
+app.include_router(tcr_db.router, prefix="/v1/tcr")
 
 
 @app.get("/health")
 def health_check():
     has_api_key = bool(os.environ.get("ANTHROPIC_API_KEY"))
+    has_pinecone_key = bool(os.environ.get("PINECONE_API_KEY"))
     return {
         "status": "ok",
-        "version": "0.1.0",
+        "version": "0.2.0",
         "anthropic_api_key_set": has_api_key,
+        "pinecone_api_key_set": has_pinecone_key,
     }
 
 

@@ -27,10 +27,11 @@ Layer 3 (Decision)       App 4: RAG IS Advisor
 | App 1 | Rejection Classifier | **Architecture complete** — multi-scale DL, ready for data |
 | App 5 | Longitudinal Tracker | Planned |
 | App 3 | Urine Monitor | Planned |
+| -- | TCR Similarity Database | **Architecture complete** — Pinecone integration, ESM-2 embeddings |
 | -- | Training infrastructure | **Complete** — train/val split, early stopping, full metrics |
 | -- | End-to-end pipeline | **Complete** — one command: ingest -> QC -> train |
 
-**40 tests passing** across all components.
+**55 tests passing** across all components.
 
 ---
 
@@ -116,7 +117,7 @@ AlloScan/
 │   ├── app1_classifier/             # Multi-scale rejection classifier
 │   │   ├── cell_level_model.py      # Cell encoder + attention MIL aggregation
 │   │   ├── pathway_model.py         # 10 pathway gene set scores
-│   │   ├── interaction_model.py     # Ligand-receptor interaction features
+│   │   ├── tcr_features.py          # TCR/Pinecone alloreactivity features
 │   │   ├── fusion.py                # Fusion + multi-task heads + Tversky loss
 │   │   ├── data_prep.py             # AnnData -> tensor conversion
 │   │   └── schemas.py               # RejectionPrediction
@@ -125,6 +126,7 @@ AlloScan/
 │   │   ├── features.py              # Frequency, CDR3 sequence, expression features
 │   │   ├── detector.py              # IsolationForest + RF + Autoencoder ensemble
 │   │   ├── alloreactivity.py        # Alloreactivity prediction (Jurkat 76 MLR)
+│   │   ├── enrichment.py            # Pinecone-enriched detection + auto-upsert
 │   │   └── schemas.py               # ClonotypePrediction
 │   │
 │   ├── app3_urine/                  # Urine-based rejection monitor (planned)
@@ -146,12 +148,19 @@ AlloScan/
 │   ├── configs/                     # Hyperparameter configs
 │   └── evaluation/                  # Metrics per training run
 │
+├── tcr_db/                          # TCR Similarity Database (Pinecone)
+│   ├── embedder.py                  # CDR3 -> ESM-2 vector embedding
+│   ├── indexer.py                   # Pinecone upsert with metadata
+│   ├── query.py                     # ANN search + alloreactivity estimation
+│   └── schemas.py                   # TCR record schema
+│
 ├── api/
 │   ├── main.py                      # FastAPI entrypoint
 │   ├── routers/
 │   │   ├── rag.py                   # POST /v1/rag/report
 │   │   ├── classifier.py            # POST /v1/classify/predict
-│   │   └── clonotype.py             # POST /v1/clonotype/detect
+│   │   ├── clonotype.py             # POST /v1/clonotype/detect
+│   │   └── tcr_db.py                # POST /v1/tcr/upsert, GET /v1/tcr/query
 │   └── schemas/                     # Request/response models
 │
 ├── scripts/

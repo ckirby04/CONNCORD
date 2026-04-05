@@ -64,7 +64,7 @@ def evaluate_classifier(
         pred = trainer.predict(
             sample["cell_expr"],
             sample["pathway_scores"],
-            sample["interaction_feats"],
+            sample["tcr_feats"],
         )
 
         rej_true = sample["rejection_label"].item()
@@ -111,7 +111,7 @@ def run_training(
     patience: int = 10,
     lr: float = 1e-3,
     pathway_dim: int = 30,
-    interaction_dim: int = 50,
+    tcr_dim: int = 50,
     checkpoint_dir: Optional[str] = None,
     run_name: Optional[str] = None,
 ) -> Dict:
@@ -130,8 +130,8 @@ def run_training(
         Early stopping patience (epochs without val improvement).
     lr : float
         Learning rate.
-    pathway_dim, interaction_dim : int
-        Feature dimensions for pathway and interaction scales.
+    pathway_dim, tcr_dim : int
+        Feature dimensions for pathway and TCR scales.
     checkpoint_dir : str, optional
         Directory to save model checkpoints.
     run_name : str, optional
@@ -144,7 +144,7 @@ def run_training(
     logger = TrainingLogger("app1_classifier", run_name=run_name)
 
     # Prepare dataset
-    dataset = prepare_dataset(adata, pathway_dim=pathway_dim, interaction_dim=interaction_dim)
+    dataset = prepare_dataset(adata, pathway_dim=pathway_dim, tcr_dim=tcr_dim)
     n_genes = dataset[0]["cell_expr"].shape[1]
 
     logger.log_config({
@@ -155,7 +155,7 @@ def run_training(
         "patience": patience,
         "lr": lr,
         "pathway_dim": pathway_dim,
-        "interaction_dim": interaction_dim,
+        "tcr_dim": tcr_dim,
     })
 
     # Split
@@ -166,7 +166,7 @@ def run_training(
     trainer = RejectionClassifierTrainer(
         n_genes=n_genes,
         pathway_dim=pathway_dim,
-        interaction_dim=interaction_dim,
+        tcr_dim=tcr_dim,
         lr=lr,
     )
 
@@ -182,7 +182,7 @@ def run_training(
             losses = trainer.train_step(
                 cell_expr=sample["cell_expr"],
                 pathway_scores=sample["pathway_scores"],
-                interaction_feats=sample["interaction_feats"],
+                tcr_feats=sample["tcr_feats"],
                 rejection_label=sample["rejection_label"],
                 banff_label=sample["banff_label"],
                 response_label=sample["response_label"],
@@ -201,9 +201,9 @@ def run_training(
                     # Compute val loss without gradient
                     cell_expr = sample["cell_expr"].to(trainer.device)
                     pathway = sample["pathway_scores"].to(trainer.device)
-                    interaction = sample["interaction_feats"].to(trainer.device)
+                    tcr = sample["tcr_feats"].to(trainer.device)
 
-                    outputs = trainer.model(cell_expr, pathway, interaction)
+                    outputs = trainer.model(cell_expr, pathway, tcr)
                     rej_loss = trainer.rejection_loss(
                         outputs["rejection_logit"],
                         sample["rejection_label"].float().to(trainer.device),

@@ -1,71 +1,86 @@
-# CLAUDE.md — Transplant Immunology AI Platform
-### Based on Woodle, Hildeman et al. (JCI 2023)
+# CLAUDE.md — AlloScan: Precision Transplant Immunology AI Platform
+### Based on Woodle, Hildeman et al. (JCI 2023) | v2
 
 ---
 
 ## PROJECT OVERVIEW
 
-You are building a precision transplant immunology AI platform with five integrated applications, grounded in single-cell RNA sequencing (scRNA-Seq) and TCR-α/β sequencing data from kidney allograft biopsies. The scientific foundation is a landmark JCI 2023 paper showing that only ~20 expanded CD8+ T cell clonotypes (CD8EXP) per biopsy drive rejection, that the immunosuppression regimen shapes the rejection phenotype at a molecular level, that alloreactive clones persist after treatment, and that urine reflects allograft immune activity.
+You are building AlloScan — a precision transplant immunology AI platform with five integrated applications plus a sixth foundational component (TCR similarity database), grounded in single-cell RNA sequencing (scRNA-Seq) and TCR-α/β sequencing data from kidney allograft biopsies and urine samples.
 
-The platform has five applications that form three layers:
+**The core clinical problem:** After a kidney transplant, the recipient's immune system may recognize the donor kidney as foreign ("allo" = from another individual) and mount an attack against it. This alloimmune response is driven by a surprisingly small number of clonally expanded, alloreactive CD8+ T cells — only ~20 unique expanded clonotypes (CD8EXP) per biopsy. AlloScan detects these clones, tracks them over time, and tells clinicians what to do about them — without requiring an invasive biopsy for routine surveillance.
+
+**Two distinct sample sources:**
+- **Biopsy:** Needle inserted directly into the transplanted kidney to extract tissue. Invasive, gold standard, highest signal quality. Used for Apps 1, 2, 5.
+- **Urine:** The same alloreactive CD8+ T cell clones attacking the kidney are shed into urine. Non-invasive, collectable at every clinic visit. Used for App 3. The long-term vision is urine replacing the biopsy for routine surveillance.
+
+All samples are collected **post-transplant**. The question being answered at every collection is: *right now, is the recipient's immune system actively attacking the donor kidney?*
+
+**The commercial context:** The kit company processing these urine samples needs a black box that ingests the molecular output of their assay and outputs "rejection" or "no rejection" with confidence and severity. **The rejection classifier (App 1) is the core product** — it is what gets embedded into the kit workflow and what gets FDA cleared. The RAG system (App 4) is a high-value layer on top. Both matter; the classifier is the primary deliverable.
+
+**The data moat:** Dr. Woodle's team at University of Cincinnati / Cincinnati Children's holds one of the largest proprietary datasets of paired scRNA-Seq + scTCR-Seq biopsies with longitudinal follow-up, Banff scores, and treatment outcomes. This dataset cannot be replicated without years of IRB approvals, patient recruitment, and clinical annotation. Every patient processed adds to a compounding advantage. The platform gets smarter the more it is used, and no competitor without equivalent patient volume can replicate it.
+
+The platform has five applications forming three layers, plus a sixth foundational database component:
 - **Layer 1 (Detection):** App 1 (rejection classifier) + App 2 (clonotype detector)
 - **Layer 2 (Monitoring):** App 3 (urine-based surveillance) + App 5 (longitudinal tracking)
 - **Layer 3 (Decision Support):** App 4 (RAG immunosuppression advisor)
-
-The overall clinical workflow: patient provides urine → platform processes scRNA-Seq/scTCR-Seq → detects expanded alloreactive clones → compares to prior samples → generates IS adjustment report → transplant nephrologist receives structured report before next appointment. No biopsy required for routine surveillance.
-
-**Start with App 4 (RAG system) — it can be built now with existing data. All other apps require data scaling.**
+- **Foundation:** TCR Similarity Database (Pinecone) — feeds all five apps and compounds in value over time
 
 ---
 
-## REPOSITORY STRUCTURE
+## UPDATED REPOSITORY STRUCTURE
 
 ```
-transplant-ai/
-├── CLAUDE.md                        # This file
+alloscan/
+├── CLAUDE.md                          # This file
 ├── README.md
 ├── pyproject.toml
 ├── .env.example
 │
 ├── data/
-│   ├── raw/                         # FASTQ files, Cell Ranger outputs — never committed to git
-│   ├── processed/                   # H5AD/RDS objects, normalized matrices
-│   ├── clinical/                    # De-identified CSVs (one row/patient, one row/biopsy)
-│   ├── tcr/                         # filtered_contig_annotations.csv, clonotypes.csv
-│   ├── literature/                  # PubMed corpus (~482 papers) for RAG
-│   └── drug_targets/                # Drug-gene mapping tables
+│   ├── raw/                           # FASTQ files, Cell Ranger outputs — never committed to git
+│   ├── processed/                     # H5AD/RDS objects, normalized matrices
+│   ├── clinical/                      # De-identified CSVs (one row/patient, one row/biopsy)
+│   ├── tcr/                           # filtered_contig_annotations.csv, clonotypes.csv
+│   ├── literature/                    # PubMed corpus (~482 papers) for RAG
+│   └── drug_targets/                  # Drug-gene mapping tables
 │
 ├── pipeline/
-│   ├── ingestion/                   # Raw data → processed objects
-│   ├── qc/                          # Cell-level and sample-level QC
-│   ├── integration/                 # Multi-sample integration (Harmony/scVI)
-│   ├── annotation/                  # Cell type and subset annotation
-│   └── tcr_assembly/                # V(D)J assembly, clonotype calling
+│   ├── ingestion/                     # Raw data → processed objects
+│   ├── qc/                            # Cell-level and sample-level QC
+│   ├── integration/                   # Multi-sample integration (Harmony/scVI)
+│   ├── annotation/                    # Cell type and subset annotation
+│   └── tcr_assembly/                  # V(D)J assembly, clonotype calling
+│
+├── tcr_db/                            # ← NEW: TCR Similarity Database (Pinecone)
+│   ├── embedder.py                    # CDR3 sequence → vector embedding
+│   ├── indexer.py                     # Upsert vectors to Pinecone with metadata
+│   ├── query.py                       # ANN search with metadata filtering
+│   └── schemas.py                     # TCR record schema
 │
 ├── apps/
-│   ├── app1_classifier/             # Rejection classifier
-│   ├── app2_clonotype/              # Clonotype expansion detector
-│   ├── app3_urine/                  # Urine-based rejection monitor
-│   ├── app4_rag/                    # IS intelligence RAG system ← BUILD FIRST
-│   └── app5_longitudinal/           # Longitudinal clone tracker
+│   ├── app1_classifier/               # Rejection classifier ← CORE COMMERCIAL PRODUCT
+│   ├── app2_clonotype/                # Clonotype expansion detector
+│   ├── app3_urine/                    # Urine-based rejection monitor
+│   ├── app4_rag/                      # IS intelligence RAG system
+│   └── app5_longitudinal/             # Longitudinal clone tracker
 │
 ├── models/
-│   ├── weights/                     # Saved model checkpoints
-│   ├── configs/                     # Hyperparameter configs per model
-│   └── evaluation/                  # Metrics, confusion matrices, calibration plots
+│   ├── weights/                       # Saved model checkpoints
+│   ├── configs/                       # Hyperparameter configs per model
+│   └── evaluation/                    # Metrics, confusion matrices, calibration plots
 │
 ├── api/
-│   ├── main.py                      # FastAPI entrypoint
-│   ├── routers/                     # One router per app
-│   └── schemas/                     # Pydantic request/response models
+│   ├── main.py                        # FastAPI entrypoint
+│   ├── routers/                       # One router per app + one for TCR DB
+│   └── schemas/                       # Pydantic request/response models
 │
 ├── frontend/
-│   └── static/                      # Static HTML for institutional pitches
+│   └── static/                        # Static HTML for institutional pitches
 │
 └── tests/
     ├── unit/
     ├── integration/
-    └── fixtures/                    # Small synthetic data for CI
+    └── fixtures/                      # Small synthetic data for CI
 ```
 
 ---
@@ -80,7 +95,9 @@ transplant-ai/
 # Python 3.11+, CUDA 12.x
 pip install scanpy anndata scvi-tools scirpy
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
-pip install transformers sentence-transformers faiss-gpu
+pip install transformers sentence-transformers
+pip install pinecone                   # replaces faiss for TCR DB; keep faiss-gpu for literature RAG
+pip install faiss-gpu
 pip install fastapi uvicorn pydantic
 pip install pandas numpy scipy scikit-learn
 pip install pytest pytest-cov
@@ -89,6 +106,8 @@ pip install pytest pytest-cov
 Create `.env`:
 ```
 ANTHROPIC_API_KEY=your_key_here
+PINECONE_API_KEY=your_pinecone_key_here
+PINECONE_INDEX_NAME=alloscan-tcr-db
 DATA_ROOT=/path/to/data
 MODEL_WEIGHTS=/path/to/models/weights
 RAG_INDEX_PATH=/path/to/data/literature/faiss_index
@@ -122,7 +141,7 @@ Build `pipeline/qc/qc_filters.py`:
 - Per-sample filters: min 200 cells recovered, >60% mapping rate
 - Doublet detection: run Scrublet on each sample independently
 - Output: filtered AnnData with `adata.obs['qc_pass']` boolean and per-metric columns
-- Generate QC summary HTML report per sample (use Cell Ranger summary metrics)
+- Generate QC summary HTML report per sample
 
 ### 0D. Integration & Annotation
 
@@ -189,418 +208,264 @@ Build cross-sample overlap tables: for each patient with multiple biopsies, comp
 
 ---
 
-## PHASE 1 — APPLICATION 4: RAG IMMUNOSUPPRESSION ADVISOR
+## PHASE 0F — TCR SIMILARITY DATABASE (PINECONE)
 
-**Build this first. It is an engineering problem, not a data problem — the existing JCI dataset is sufficient.**
+**Build this as part of Phase 0. It is foundational infrastructure that feeds Apps 1, 2, and 5.**
 
-### Architecture
+### Why Pinecone, not FAISS
 
-```
-Patient scRNA-Seq profile
-        ↓
-CD8EXP gene signature extraction
-        ↓
-Query vector (embedding)
-        ↓
-FAISS retrieval → top-k literature chunks
-        ↓
-Claude API (claude-sonnet-4-20250514) with retrieved context
-        ↓
-Structured clinical report
-```
+The literature RAG (App 4) uses FAISS because the corpus is static — papers don't change after indexing. The TCR database is fundamentally different: it grows continuously with every new patient processed. Pinecone supports real-time upserts, metadata filtering, and approximate nearest-neighbor search at scale without reindexing. FAISS requires rebuilding the index to add new vectors. For a database that will grow from hundreds to tens of thousands of TCR vectors as the platform scales, Pinecone is the correct choice.
 
-### 1A. Literature Corpus Construction
+### What this database does
 
-Build `apps/app4_rag/build_corpus.py`:
+Every confirmed alloreactive CDR3 sequence gets embedded as a vector and stored in Pinecone with rich metadata. When a new patient's expanded clonotype arrives, the system queries: "find me all previously observed TCRs that are structurally similar to this one, filtered by HLA type and IS regimen." Structural similarity in CDR3 sequence space often implies shared antigen specificity — so a new clone that closely matches a previously confirmed alloreactive clone inherits a high alloreactivity probability without requiring wet lab validation.
 
-**Sources to index:**
-- All ~50 references cited in the JCI 2023 paper
-- Broader transplant immunology literature on IS mechanisms
-- PubMed search strategy: `("kidney transplant" OR "renal allograft") AND ("rejection" OR "immunosuppression") AND ("single-cell" OR "T cell" OR "TCR")`
-- Target: ~482 papers (abstracts + full text where available)
+This is the compounding flywheel: every patient processed makes future predictions more accurate. At 500+ patients with longitudinal samples, the database contains tens of thousands of TCR vectors with rich metadata — and no competitor without equivalent patient volume can replicate it.
 
-**Chunking strategy:**
-- Chunk size: 512 tokens, overlap 64 tokens
-- Preserve section boundaries (Methods, Results, Discussion separate)
-- Tag each chunk with: `paper_id, title, year, journal, section, topic_tags`
+### 0F-1. CDR3 Embedding
 
-**Topic tags to assign:**
-```
-drug_mechanism, tacrolimus, belatacept, iscalimab, everolimus, sirolimus, MMF,
-mTOR_pathway, FKBP1A, calcineurin, CD80_CD86, CD40_CD40L, IMPDH2,
-rejection_ACR, rejection_ABMR, rejection_borderline,
-CD8_exhaustion, clonal_expansion, resident_memory,
-biomarker, clinical_outcome, treatment_response
-```
-
-**Drug-target mapping** (build `data/drug_targets/drug_gene_map.json`):
-```json
-{
-  "tacrolimus": {
-    "primary_targets": ["FKBP1A", "PPP3CA", "PPP3CB"],
-    "pathway": "calcineurin/NFAT",
-    "resistance_markers": ["FKBP1A_low", "calcineurin_bypass"],
-    "sensitivity_markers": ["FKBP1A_high"]
-  },
-  "belatacept": {
-    "primary_targets": ["CD80", "CD86"],
-    "pathway": "CD28_costimulation",
-    "resistance_markers": ["RPTOR_high", "RICTOR_high", "TSC1_low", "TSC2_low"],
-    "sensitivity_markers": ["CD28_high", "mTOR_low"]
-  },
-  "iscalimab": {
-    "primary_targets": ["CD40"],
-    "pathway": "CD40_CD40L",
-    "resistance_markers": ["FKBP1A_high"],
-    "sensitivity_markers": ["CD40_high", "CD40L_high"]
-  },
-  "everolimus": {
-    "primary_targets": ["MTOR", "RPTOR", "RICTOR"],
-    "pathway": "mTOR",
-    "resistance_markers": [],
-    "sensitivity_markers": ["RPTOR_high", "RICTOR_high", "TSC1_low"]
-  },
-  "MMF": {
-    "primary_targets": ["IMPDH1", "IMPDH2"],
-    "pathway": "purine_synthesis",
-    "resistance_markers": ["IMPDH2_low"],
-    "sensitivity_markers": ["IMPDH2_high"]
-  }
-}
-```
-
-### 1B. Embedding & Indexing
-
-Build `apps/app4_rag/index_corpus.py`:
+Build `tcr_db/embedder.py`:
 
 ```python
-from sentence_transformers import SentenceTransformer
-import faiss
-import numpy as np
+from transformers import AutoTokenizer, AutoModel
+import torch
 
-# Use BiomedBERT or PubMedBERT for domain-specific embeddings
-model = SentenceTransformer("pritamdeka/PubMedBERT-mnli-snli-scinli-scitail-mednli-stsb")
+# Use a protein/TCR-specific language model
+# Options in preference order:
+# 1. ESM-2 (Meta) — general protein LM, strong CDR3 representations
+# 2. TCR-BERT — fine-tuned specifically on TCR sequences if available
+# 3. Amino acid k-mer embeddings as fallback
 
-# Encode all chunks
-embeddings = model.encode(chunks, batch_size=64, show_progress_bar=True)
+MODEL_NAME = "facebook/esm2_t6_8M_UR50D"  # Lightweight ESM-2 variant
 
-# Build FAISS index (use IVFFlat for >10k chunks, Flat for smaller corpus)
-dimension = embeddings.shape[1]
-index = faiss.IndexFlatIP(dimension)  # Inner product = cosine similarity on normalized vectors
-faiss.normalize_L2(embeddings)
-index.add(embeddings)
-
-faiss.write_index(index, RAG_INDEX_PATH)
+class CDR3Embedder:
+    def __init__(self):
+        self.tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
+        self.model = AutoModel.from_pretrained(MODEL_NAME)
+        self.model.eval()
+    
+    def embed(self, cdr3_sequence: str) -> list[float]:
+        """
+        Embed a single CDR3 amino acid sequence into a fixed-size vector.
+        Input: string like "CASSLAPGATNEKLFF"
+        Output: list of floats (embedding dimension depends on model)
+        """
+        inputs = self.tokenizer(
+            cdr3_sequence,
+            return_tensors="pt",
+            padding=True,
+            truncation=True,
+            max_length=50  # CDR3s are short, 50 is generous
+        )
+        with torch.no_grad():
+            outputs = self.model(**inputs)
+        
+        # Mean pool over sequence positions for fixed-size representation
+        embedding = outputs.last_hidden_state.mean(dim=1).squeeze().tolist()
+        return embedding
+    
+    def embed_batch(self, sequences: list[str], batch_size: int = 64) -> list[list[float]]:
+        """Batch embed for efficiency during bulk ingestion."""
+        embeddings = []
+        for i in range(0, len(sequences), batch_size):
+            batch = sequences[i:i + batch_size]
+            # ... batch inference
+            embeddings.extend(batch_embeddings)
+        return embeddings
 ```
 
-### 1C. Gene Signature Extraction
+### 0F-2. Pinecone Index Setup & Upsert
 
-Build `apps/app4_rag/extract_signature.py`:
-
-Given a patient's AnnData object, extract CD8EXP gene signature:
+Build `tcr_db/indexer.py`:
 
 ```python
-def extract_cd8exp_signature(adata, patient_id):
-    # Filter to CD8EXP cells for this patient
-    cd8exp = adata[(adata.obs['patient_id'] == patient_id) & 
-                   (adata.obs['cd8_subset'] == 'CD8EXP')]
+from pinecone import Pinecone, ServerlessSpec
+
+pc = Pinecone(api_key=PINECONE_API_KEY)
+
+# Create index once
+pc.create_index(
+    name=PINECONE_INDEX_NAME,
+    dimension=320,              # ESM-2 8M embedding dimension — adjust to match model
+    metric="cosine",            # Cosine similarity for sequence comparison
+    spec=ServerlessSpec(cloud="aws", region="us-east-1")
+)
+
+index = pc.Index(PINECONE_INDEX_NAME)
+
+def upsert_tcr(clone_record: dict):
+    """
+    Store a TCR sequence and its metadata in Pinecone.
+    Called automatically after each new patient is processed.
+    """
+    embedding = embedder.embed(clone_record['TRB_cdr3'])  # Use TRB as primary
     
-    # Mean expression across CD8EXP cells
-    mean_expr = cd8exp.X.mean(axis=0)
-    
-    # Key gene panels to extract
-    gene_panels = {
-        'mtor_pathway': ['MTOR', 'RPTOR', 'RICTOR', 'TSC1', 'TSC2', 'EIF4EBP1', 'RPS6KB1'],
-        'exhaustion': ['TOX', 'PDCD1', 'HAVCR2', 'LAG3', 'TIGIT', 'CTLA4'],
-        'activation': ['PRF1', 'GZMB', 'GZMK', 'IFNG', 'TNF', 'HLA-DRA'],
-        'fkbp_calcineurin': ['FKBP1A', 'PPP3CA', 'NFATC1', 'NFATC2'],
-        'costimulation': ['CD28', 'CD80', 'CD86', 'ICOS'],
-        'cd40_pathway': ['CD40', 'CD40LG', 'TRAF2', 'TRAF6'],
-        'tnf_family': ['TNFSF10', 'TNFSF4', 'TNFSF14', 'TNFRSF9'],
-        'purine_synthesis': ['IMPDH1', 'IMPDH2', 'GMPS']
+    vector = {
+        "id": f"{clone_record['patient_id']}_{clone_record['clone_id']}",
+        "values": embedding,
+        "metadata": {
+            # Identity
+            "patient_id": clone_record['patient_id'],
+            "clone_id": clone_record['clone_id'],
+            "TRA_cdr3": clone_record['TRA_cdr3'],
+            "TRB_cdr3": clone_record['TRB_cdr3'],
+            "TRB_v_gene": clone_record['TRB_v_gene'],
+            "TRB_j_gene": clone_record['TRB_j_gene'],
+            
+            # HLA context — critical for filtering (alloreactivity is HLA-restricted)
+            "hla_a": clone_record['hla_a'],
+            "hla_b": clone_record['hla_b'],
+            "hla_dr": clone_record['hla_dr'],
+            "n_hla_mismatches": clone_record['n_hla_mismatches'],
+            
+            # Clinical context
+            "is_regimen": clone_record['is_regimen'],         # tacrolimus/belatacept/iscalimab
+            "rejection_type": clone_record['rejection_type'], # ACR/ABMR/borderline/none
+            "banff_class": clone_record['banff_class'],
+            "treatment_response": clone_record['treatment_response'],  # resolved/escalation/refractory
+            
+            # Ground truth (if available)
+            "alloreactivity_confirmed": clone_record.get('alloreactivity_confirmed', False),
+            "alloreactivity_method": clone_record.get('alloreactivity_method', None),  # "MLR" | "predicted"
+            "alloreactivity_probability": clone_record.get('alloreactivity_probability', None),
+            
+            # Phenotype at time of collection
+            "cd8_subset": clone_record['cd8_subset'],         # CD8ACTIV/CD8EXH/CD8RM/etc.
+            "clone_size": clone_record['clone_id_size'],
+            "post_transplant_day": clone_record['post_transplant_day'],
+        }
     }
     
-    signature = {}
-    for panel_name, genes in gene_panels.items():
-        available_genes = [g for g in genes if g in adata.var_names]
-        gene_idx = [adata.var_names.get_loc(g) for g in available_genes]
-        signature[panel_name] = {
-            gene: float(mean_expr[0, idx]) 
-            for gene, idx in zip(available_genes, gene_idx)
-        }
-    
-    # Current IS regimen
-    signature['is_regimen'] = adata.obs[adata.obs['patient_id'] == patient_id]['is_regimen'].iloc[0]
-    signature['patient_id'] = patient_id
-    
-    return signature
+    index.upsert(vectors=[vector])
 ```
 
-### 1D. RAG Query & Report Generation
+### 0F-3. Similarity Query
 
-Build `apps/app4_rag/rag_engine.py`:
+Build `tcr_db/query.py`:
 
 ```python
-import anthropic
-import faiss
-import json
-from sentence_transformers import SentenceTransformer
-
-client = anthropic.Anthropic()
-
-SYSTEM_PROMPT = """You are a precision transplant immunology clinical decision support system. 
-You generate evidence-based immunosuppression adjustment recommendations grounded in published literature.
-
-Your reports must:
-1. Identify which drug targets are expressed by the patient's CD8EXP clones
-2. Flag resistance or sensitivity markers for each IS drug
-3. Recommend specific IS adjustments with cited supporting evidence
-4. Flag any gene expression patterns associated with treatment-refractory rejection
-5. Compare the patient's molecular profile to published cohorts where relevant
-
-Format all output as structured JSON matching the ReportSchema.
-Cite specific papers by title and year. Never make recommendations without grounding in retrieved evidence.
-Always acknowledge uncertainty when evidence is limited."""
-
-def query_rag(signature: dict, top_k: int = 8) -> dict:
-    # Build query from signature
-    query_text = build_query_text(signature)
+def query_similar_tcrs(
+    cdr3_sequence: str,
+    top_k: int = 20,
+    hla_filter: dict = None,
+    is_regimen: str = None,
+    confirmed_only: bool = False
+) -> list[dict]:
+    """
+    Find the most similar previously observed TCRs to a new query sequence.
     
-    # Embed query
-    embedder = SentenceTransformer("pritamdeka/PubMedBERT-mnli-snli-scinli-scitail-mednli-stsb")
-    query_vec = embedder.encode([query_text])
-    faiss.normalize_L2(query_vec)
+    This answers: "Have we seen a clone like this before, 
+    and if so, was it alloreactive and how did treatment go?"
     
-    # Retrieve top-k chunks
-    index = faiss.read_index(RAG_INDEX_PATH)
-    distances, indices = index.search(query_vec, top_k)
-    retrieved_chunks = [corpus[i] for i in indices[0]]
+    Args:
+        cdr3_sequence: CDR3 amino acid sequence of the query clone
+        top_k: number of nearest neighbors to return
+        hla_filter: dict of HLA alleles to filter by (alloreactivity is HLA-restricted)
+        is_regimen: filter to specific IS drug if desired
+        confirmed_only: if True, return only MLR-confirmed alloreactive clones
     
-    # Build context string
-    context = "\n\n---\n\n".join([
-        f"[{chunk['title']} ({chunk['year']})]\n{chunk['text']}"
-        for chunk in retrieved_chunks
-    ])
+    Returns:
+        List of matching TCR records with similarity scores and metadata
+    """
+    query_vector = embedder.embed(cdr3_sequence)
     
-    # Call Claude API
-    user_message = f"""
-Patient Molecular Profile:
-{json.dumps(signature, indent=2)}
-
-Drug-Target Mapping Reference:
-{json.dumps(drug_gene_map, indent=2)}
-
-Retrieved Literature:
-{context}
-
-Generate a structured immunosuppression recommendation report for this patient.
-"""
+    # Build metadata filter
+    filter_dict = {}
+    if confirmed_only:
+        filter_dict["alloreactivity_confirmed"] = {"$eq": True}
+    if is_regimen:
+        filter_dict["is_regimen"] = {"$eq": is_regimen}
+    if hla_filter:
+        # Filter by shared HLA alleles — alloreactivity is antigen-specific
+        filter_dict["hla_dr"] = {"$eq": hla_filter.get("hla_dr")}
     
-    response = client.messages.create(
-        model="claude-sonnet-4-20250514",
-        max_tokens=2000,
-        system=SYSTEM_PROMPT,
-        messages=[{"role": "user", "content": user_message}]
+    results = index.query(
+        vector=query_vector,
+        top_k=top_k,
+        filter=filter_dict if filter_dict else None,
+        include_metadata=True
     )
     
-    return parse_report(response.content[0].text)
-```
+    return [
+        {
+            "clone_id": match.metadata["clone_id"],
+            "TRB_cdr3": match.metadata["TRB_cdr3"],
+            "similarity_score": match.score,           # cosine similarity [0, 1]
+            "alloreactivity_confirmed": match.metadata["alloreactivity_confirmed"],
+            "alloreactivity_probability": match.metadata.get("alloreactivity_probability"),
+            "rejection_type": match.metadata["rejection_type"],
+            "treatment_response": match.metadata["treatment_response"],
+            "is_regimen": match.metadata["is_regimen"],
+            "cd8_subset": match.metadata["cd8_subset"],
+        }
+        for match in results.matches
+    ]
 
-**Report schema** (`apps/app4_rag/schemas.py`):
-
-```python
-from pydantic import BaseModel
-from typing import List, Optional
-
-class DrugAssessment(BaseModel):
-    drug: str
-    current_regimen: bool
-    sensitivity_markers_present: List[str]
-    resistance_markers_present: List[str]
-    recommendation: str  # "continue" | "switch_to" | "add" | "reduce" | "avoid"
-    evidence_citations: List[str]
-    confidence: str  # "high" | "moderate" | "low"
-
-class RiskFlag(BaseModel):
-    flag: str
-    supporting_genes: List[str]
-    clinical_implication: str
-
-class ISReport(BaseModel):
-    patient_id: str
-    generated_at: str
-    is_regimen_current: str
-    cd8exp_dominant_phenotype: str  # "activated" | "exhausted" | "resident_memory" | "mixed"
-    drug_assessments: List[DrugAssessment]
-    primary_recommendation: str
-    risk_flags: List[RiskFlag]
-    comparator_cohorts: List[str]
-    confidence_overall: str
-    limitations: str
-```
-
----
-
-## PHASE 2 — APPLICATION 2: CLONOTYPE EXPANSION DETECTOR
-
-**Build second — existing TCR data has ground truth labels.**
-
-### Architecture
-
-Anomaly detection ensemble with three complementary feature representations, analogous to multi-scale lesion detection in medical imaging.
-
-### 2A. Feature Engineering
-
-Build `apps/app2_clonotype/features.py`:
-
-**Feature set 1 — Frequency features:**
-```python
-def frequency_features(clone_df):
+def estimate_alloreactivity(cdr3_sequence: str, hla_context: dict = None) -> dict:
+    """
+    Given a new CDR3 sequence, estimate alloreactivity probability
+    from nearest neighbors in the database.
+    
+    This is the key function that replaces Jurkat 76 wet lab validation
+    for new clones — using database evidence instead of bench experiments.
+    """
+    neighbors = query_similar_tcrs(cdr3_sequence, top_k=10, hla_filter=hla_context)
+    
+    if not neighbors:
+        return {"alloreactivity_probability": None, "confidence": "insufficient_data"}
+    
+    # Weight alloreactivity probability by similarity score
+    confirmed_neighbors = [n for n in neighbors if n["alloreactivity_confirmed"]]
+    weighted_score = sum(
+        n["similarity_score"] * (1.0 if n["alloreactivity_confirmed"] else 0.0)
+        for n in neighbors
+    ) / sum(n["similarity_score"] for n in neighbors)
+    
+    n_evidence = len(confirmed_neighbors)
+    confidence = "high" if n_evidence >= 5 else "moderate" if n_evidence >= 2 else "low"
+    
     return {
-        'clone_size': clone_df['clone_id_size'],
-        'clone_frequency': clone_df['clone_id_size'] / clone_df['total_cells_in_sample'],
-        'log_clone_size': np.log1p(clone_df['clone_id_size']),
-        'rank_in_sample': clone_df['clone_id_size'].rank(ascending=False)
+        "alloreactivity_probability": weighted_score,
+        "confidence": confidence,
+        "n_supporting_clones": n_evidence,
+        "top_match_similarity": neighbors[0]["similarity_score"] if neighbors else None,
+        "top_match_cdr3": neighbors[0]["TRB_cdr3"] if neighbors else None,
     }
 ```
 
-**Feature set 2 — CDR3 sequence features:**
-```python
-def sequence_features(clone_df):
-    # CDR3 length
-    tra_len = clone_df['TRA_cdr3'].str.len()
-    trb_len = clone_df['TRB_cdr3'].str.len()
-    
-    # V/J gene usage (one-hot or embedding)
-    v_gene_embedding = encode_vj_genes(clone_df['TRB_v_gene'])
-    
-    # CDR3 physicochemical properties (charge, hydrophobicity)
-    trb_charge = clone_df['TRB_cdr3'].apply(compute_charge)
-    trb_hydrophobicity = clone_df['TRB_cdr3'].apply(compute_hydrophobicity)
-    
-    return pd.DataFrame({
-        'TRA_cdr3_len': tra_len, 'TRB_cdr3_len': trb_len,
-        'TRB_charge': trb_charge, 'TRB_hydrophobicity': trb_hydrophobicity,
-        **v_gene_embedding
-    })
-```
-
-**Feature set 3 — Gene expression context:**
-```python
-def expression_context_features(adata, clone_ids):
-    # For each clonotype, mean expression of key marker genes
-    marker_genes = ['GZMB', 'PRF1', 'TOX', 'PDCD1', 'HAVCR2', 
-                    'LAG3', 'TIGIT', 'MKI67', 'IFNG', 'TNF',
-                    'ITGAE', 'CXCR6', 'FKBP1A', 'MTOR']
-    
-    features = {}
-    for clone_id in clone_ids:
-        clone_cells = adata[adata.obs['clone_id'] == clone_id]
-        features[clone_id] = {
-            gene: float(clone_cells[:, gene].X.mean()) 
-            for gene in marker_genes if gene in adata.var_names
-        }
-    return pd.DataFrame(features).T
-```
-
-### 2B. Model Ensemble
-
-Build `apps/app2_clonotype/detector.py`:
-
-```python
-from sklearn.ensemble import IsolationForest, RandomForestClassifier
-from sklearn.preprocessing import StandardScaler
-import torch
-import torch.nn as nn
-
-class ClonotypExpansionDetector:
-    def __init__(self):
-        # Model 1: Isolation Forest on frequency features
-        self.iso_forest = IsolationForest(contamination=0.05, n_estimators=200)
-        
-        # Model 2: Random Forest classifier (if ground truth labels available)
-        self.rf_classifier = RandomForestClassifier(
-            n_estimators=500, 
-            class_weight={0: 1, 1: 20},  # Weight for class imbalance
-            max_features='sqrt'
-        )
-        
-        # Model 3: Autoencoder on CDR3 + expression features
-        self.autoencoder = CDR3Autoencoder(input_dim=256, latent_dim=32)
-        
-    def predict(self, freq_features, seq_features, expr_features):
-        # Each model outputs an anomaly score [0, 1]
-        score_1 = self.iso_forest_score(freq_features)
-        score_2 = self.rf_score(seq_features)
-        score_3 = self.autoencoder_reconstruction_error(expr_features)
-        
-        # Ensemble: weighted average (tune weights on held-out data)
-        ensemble_score = 0.3 * score_1 + 0.4 * score_2 + 0.3 * score_3
-        
-        return {
-            'expansion_score': ensemble_score,
-            'is_expanded_predicted': ensemble_score > 0.5,
-            'confidence': self.calibrate_confidence(ensemble_score),
-            'component_scores': {
-                'frequency_anomaly': score_1,
-                'sequence_classifier': score_2,
-                'expression_reconstruction': score_3
-            }
-        }
-
-class CDR3Autoencoder(nn.Module):
-    def __init__(self, input_dim, latent_dim):
-        super().__init__()
-        self.encoder = nn.Sequential(
-            nn.Linear(input_dim, 128), nn.ReLU(),
-            nn.Linear(128, 64), nn.ReLU(),
-            nn.Linear(64, latent_dim)
-        )
-        self.decoder = nn.Sequential(
-            nn.Linear(latent_dim, 64), nn.ReLU(),
-            nn.Linear(64, 128), nn.ReLU(),
-            nn.Linear(128, input_dim)
-        )
-    
-    def forward(self, x):
-        z = self.encoder(x)
-        return self.decoder(z), z
-```
-
-### 2C. Alloreactivity Prediction
-
-Build `apps/app2_clonotype/alloreactivity.py`:
-
-Train on the 5 Jurkat 76 MLR-confirmed alloreactive TCR sequences from the JCI paper as positive examples. Use negative examples from unexpanded clonotypes. Features: TRB_v_gene, TRB_d_gene, TRB_j_gene, CDR3 length, CDR3 physicochemical properties. Output: alloreactivity probability [0, 1] per clonotype.
-
-**Clinical output schema:**
-```python
-class ClonotypePrediction(BaseModel):
-    clone_id: str
-    TRA_cdr3: str
-    TRB_cdr3: str
-    clone_size: int
-    expansion_score: float          # 0–1
-    is_expanded_predicted: bool
-    confidence: str                 # "high" | "moderate" | "low" | "borderline"
-    alloreactivity_probability: float  # 0–1, requires MLR validation data
-    phenotype_cluster: str          # CD8ACTIV, CD8EXH, CD8RM, etc.
-    borderline_flag: bool           # True if borderline expansion warranting monitoring
-```
-
 ---
 
-## PHASE 3 — APPLICATION 1: REJECTION CLASSIFIER
+## PHASE 1 — APPLICATION 1: REJECTION CLASSIFIER (CORE PRODUCT)
 
-**Requires 100–200+ biopsies. POC feasible on 13 JCI biopsies.**
+**This is the primary commercial deliverable.** The kit company's value proposition is: send us a urine sample, we tell you if the kidney is being rejected. The classifier is what makes that possible. It is what gets embedded in the kit workflow and what gets FDA cleared.
 
-### Architecture: Multi-Scale Deep Learning
+### Why the architecture is not a standard MLP
 
-The key insight: rejection signals exist simultaneously at the single-cell level (individual gene expression), the cell-population level (pathway activation signatures), the cell-interaction level (ligand-receptor networks), and the clonotype level (expansion patterns). Train separate models at each scale and combine through a learned fusion layer.
+A standard MLP requires a fixed-size flat input vector. The scRNA-Seq matrix is **(n_cells × 3,000 genes)** where n_cells varies per sample (typically 3,000–15,000 cells depending on tissue quality). You cannot feed a variable-size matrix directly into a fixed-input MLP. The solution is a two-stage architecture:
 
-### 3A. Scale 1 — Cell-Level Model
+**Stage 1 — Per-cell MLP (fixed input: 3,000 floats)**
 
-Build `apps/app1_classifier/cell_level_model.py`:
+Each cell's gene expression vector is fed independently through a shared MLP. The input layer is fixed at 3,000. The output is a 256-dimensional cell embedding. An 8,000-cell biopsy runs 8,000 forward passes through the same weights.
+
+```
+(n_cells, 3000)  →  [Shared Cell MLP]  →  (n_cells, 256)
+```
+
+**Stage 2 — Attention aggregation (resolves variable length)**
+
+An attention mechanism learns a scalar importance weight for each cell — essentially "how much does this cell contribute to the rejection prediction?" The weighted sum collapses the variable-length set into a single fixed-size biopsy embedding regardless of cell count.
+
+```
+(n_cells, 256)  →  [Attention aggregation]  →  (256,)
+```
+
+From here, the fixed-size embedding feeds into standard MLP layers for classification. This pattern is called **Multiple Instance Learning (MIL)** and is identical to how computational pathology models classify tumor slides from variable numbers of image patches.
+
+**The matrix is extremely sparse.** Only ~10–15% of entries are nonzero. Always store as sparse and never call `.X.toarray()` on the full matrix. Always subset first.
+
+### Classifier Architecture
+
+Build `apps/app1_classifier/`:
 
 ```python
 import torch
@@ -608,24 +473,29 @@ import torch.nn as nn
 
 class CellLevelEncoder(nn.Module):
     """
-    Input: normalized gene expression vector for a single cell (dim = n_HVGs ~ 3000)
-    Output: cell embedding (dim = 256)
+    Stage 1: Encode each cell's 3,000-gene expression vector independently.
+    Input:  (n_cells, n_genes=3000)  — fixed input size per cell
+    Output: (n_cells, 256)           — variable number of cell embeddings
     """
     def __init__(self, n_genes=3000, embedding_dim=256):
         super().__init__()
         self.encoder = nn.Sequential(
             nn.Linear(n_genes, 1024), nn.BatchNorm1d(1024), nn.GELU(), nn.Dropout(0.2),
-            nn.Linear(1024, 512), nn.BatchNorm1d(512), nn.GELU(), nn.Dropout(0.2),
+            nn.Linear(1024, 512),     nn.BatchNorm1d(512),  nn.GELU(), nn.Dropout(0.2),
             nn.Linear(512, embedding_dim)
         )
     
     def forward(self, x):
         return self.encoder(x)
 
-class SampleLevelAggregator(nn.Module):
+
+class AttentionAggregator(nn.Module):
     """
-    Aggregate variable-length set of cell embeddings into a single biopsy embedding.
-    Uses attention-based aggregation (analogous to MIL in pathology).
+    Stage 2: Collapse variable-length cell embeddings into one biopsy embedding.
+    The attention weights tell you which cells drove the prediction — 
+    these are surfaced in the clinical output for interpretability.
+    Input:  (n_cells, 256)
+    Output: (256,), attention_weights (n_cells, 1)
     """
     def __init__(self, embedding_dim=256):
         super().__init__()
@@ -635,84 +505,47 @@ class SampleLevelAggregator(nn.Module):
         )
     
     def forward(self, cell_embeddings):
-        # cell_embeddings: (n_cells, embedding_dim)
         attn_weights = torch.softmax(self.attention(cell_embeddings), dim=0)
         biopsy_embedding = (attn_weights * cell_embeddings).sum(dim=0)
         return biopsy_embedding, attn_weights
-```
 
-### 3B. Scale 2 — Pathway-Level Model
 
-Build `apps/app1_classifier/pathway_model.py`:
-
-Use gene set scores as features (via `scanpy.tl.score_genes()`):
-
-```python
-PATHWAY_GENE_SETS = {
-    'mtor_activation': ['MTOR', 'RPTOR', 'RICTOR', 'RPS6KB1', 'EIF4EBP1'],
-    'calcineurin_nfat': ['PPP3CA', 'NFATC1', 'NFATC2', 'FKBP1A'],
-    'cd28_costimulation': ['CD28', 'CD80', 'CD86', 'ICOS', 'ICOSLG'],
-    'cd40_pathway': ['CD40', 'CD40LG', 'TRAF2', 'TRAF6'],
-    'exhaustion': ['TOX', 'PDCD1', 'HAVCR2', 'LAG3', 'TIGIT', 'CTLA4'],
-    'cytotoxicity': ['PRF1', 'GZMB', 'GZMK', 'GNLY', 'FASLG'],
-    'ifn_gamma': ['IFNG', 'STAT1', 'IRF1', 'CXCL9', 'CXCL10'],
-    'tnf_signaling': ['TNF', 'TNFRSF9', 'TRAF1', 'BIRC3'],
-    'resident_memory': ['ITGAE', 'CXCR6', 'HOBIT', 'BLIMP1'],
-    'proliferation': ['MKI67', 'TOP2A', 'CDK1', 'PCNA']
-}
-
-# Per-sample pathway scores become tabular features for a gradient boosting model
-# XGBoost or LightGBM on these ~30 pathway scores + clonotype expansion metrics
-```
-
-### 3C. Scale 3 — Cell-Cell Interaction Model
-
-Build `apps/app1_classifier/interaction_model.py`:
-
-```python
-# Use CellChat or LIANA for ligand-receptor interaction inference
-# Run per sample, output: interaction probability matrix (cell_type × cell_type × LR_pair)
-# Flatten and use as features for rejection prediction
-
-# Key interactions to track:
-ALLOIMMUNE_INTERACTIONS = {
-    'CD8_to_tubular': ['PRF1-TNFRSF10A', 'GZMB-CASP3', 'FASLG-FAS'],
-    'CD4_to_CD8': ['IL2-IL2RA', 'IFNG-IFNGR1'],
-    'macrophage_activation': ['TNF-TNFRSF1A', 'IL1B-IL1R1', 'CCL2-CCR2'],
-    'B_cell_DSA': ['CD40-CD40LG', 'IGHG1-FCGR3A']
-}
-```
-
-### 3D. Fusion Layer & Loss Function
-
-Build `apps/app1_classifier/fusion.py`:
-
-```python
 class RejectionClassifier(nn.Module):
+    """
+    Full multi-scale classifier. Three input streams:
+    1. Cell-level: per-cell gene expression (via CellLevelEncoder + AttentionAggregator)
+    2. Pathway-level: pre-computed gene set scores (30 pathways)
+    3. TCR-level: clonotype expansion features from Pinecone similarity queries
+    
+    All three are concatenated and fed into a fusion MLP with multi-task output heads.
+    """
     def __init__(self):
         super().__init__()
         self.cell_encoder = CellLevelEncoder()
-        self.aggregator = SampleLevelAggregator()
+        self.aggregator = AttentionAggregator()
         
-        # Fusion: concatenate embeddings from all scales
+        # Fusion: concatenate all three streams
+        # 256 (cell) + 30 (pathway) + 50 (TCR/clonotype features from Pinecone)
         self.fusion = nn.Sequential(
-            nn.Linear(256 + 30 + 50, 256),  # cell + pathway + interaction dims
-            nn.ReLU(), nn.Dropout(0.3),
+            nn.Linear(336, 256), nn.ReLU(), nn.Dropout(0.3),
             nn.Linear(256, 128), nn.ReLU()
         )
         
         # Multi-task output heads
-        self.rejection_head = nn.Linear(128, 1)          # binary: rejection vs. no rejection
-        self.banff_head = nn.Linear(128, 7)              # Banff class (1A,1B,2A,2B,3,borderline,none)
-        self.response_head = nn.Linear(128, 3)           # treatment response (responds/escalation/refractory)
-        self.confidence_head = nn.Linear(128, 1)         # calibrated confidence
+        self.rejection_head  = nn.Linear(128, 1)   # Binary: rejection vs. no rejection
+        self.banff_head      = nn.Linear(128, 7)   # Banff class (1A/1B/2A/2B/3/borderline/none)
+        self.response_head   = nn.Linear(128, 3)   # Treatment response (resolves/escalation/refractory)
+        self.confidence_head = nn.Linear(128, 1)   # Calibrated confidence score
 
-# Loss function: Asymmetric Tversky Loss for extreme class imbalance
-# Heavily penalize false negatives (missed rejections)
+
+# Loss function: Asymmetric Tversky Loss
+# CD8EXP cells are <5% of all biopsy cells — extreme class imbalance.
+# Standard cross-entropy misses them. This loss heavily penalizes false negatives
+# (missed rejections) which are the catastrophic failure mode clinically.
 class AsymmetricTverskyLoss(nn.Module):
     def __init__(self, alpha=0.7, beta=0.3):
-        # alpha: weight for false negatives (set high to maximize sensitivity)
-        # beta: weight for false positives
+        # alpha=0.7: high weight on false negatives (missed rejections)
+        # beta=0.3: lower weight on false positives (over-calling rejection)
         super().__init__()
         self.alpha = alpha
         self.beta = beta
@@ -725,197 +558,195 @@ class AsymmetricTverskyLoss(nn.Module):
         return 1 - tversky
 ```
 
-### 3E. Clinical Outputs
+### Pathway-Level Features (Scale 2)
 
 ```python
+# Pre-computed per-sample using scanpy.tl.score_genes()
+# These become the 30-dimensional pathway feature vector fed into the fusion layer
+PATHWAY_GENE_SETS = {
+    'mtor_activation':    ['MTOR', 'RPTOR', 'RICTOR', 'RPS6KB1', 'EIF4EBP1'],
+    'calcineurin_nfat':   ['PPP3CA', 'NFATC1', 'NFATC2', 'FKBP1A'],
+    'cd28_costimulation': ['CD28', 'CD80', 'CD86', 'ICOS', 'ICOSLG'],
+    'cd40_pathway':       ['CD40', 'CD40LG', 'TRAF2', 'TRAF6'],
+    'exhaustion':         ['TOX', 'PDCD1', 'HAVCR2', 'LAG3', 'TIGIT', 'CTLA4'],
+    'cytotoxicity':       ['PRF1', 'GZMB', 'GZMK', 'GNLY', 'FASLG'],
+    'ifn_gamma':          ['IFNG', 'STAT1', 'IRF1', 'CXCL9', 'CXCL10'],
+    'tnf_signaling':      ['TNF', 'TNFRSF9', 'TRAF1', 'BIRC3'],
+    'resident_memory':    ['ITGAE', 'CXCR6', 'HOBIT', 'BLIMP1'],
+    'proliferation':      ['MKI67', 'TOP2A', 'CDK1', 'PCNA'],
+    # ... additional pathways to reach 30 total
+}
+```
+
+### TCR/Clonotype Features from Pinecone (Scale 3)
+
+```python
+def extract_tcr_features(expanded_clones: list[dict]) -> torch.Tensor:
+    """
+    For each expanded clonotype in the sample, query Pinecone to get
+    alloreactivity estimates from database neighbors.
+    Aggregate into a fixed 50-dimensional feature vector for the classifier.
+    """
+    features = {
+        'n_expanded_clones': len(expanded_clones),
+        'mean_alloreactivity_probability': 0.0,
+        'max_alloreactivity_probability': 0.0,
+        'n_high_confidence_alloreactive': 0,        # probability > 0.8
+        'n_database_confirmed_matches': 0,           # exact match to confirmed clone
+        'mean_top_match_similarity': 0.0,
+        'dominant_phenotype_cd8activ': 0.0,          # fraction in each phenotype
+        'dominant_phenotype_cd8exh': 0.0,
+        'dominant_phenotype_cd8rm': 0.0,
+        # ... additional features to reach 50 total
+    }
+    
+    for clone in expanded_clones:
+        result = estimate_alloreactivity(clone['TRB_cdr3'])
+        if result['alloreactivity_probability']:
+            features['mean_alloreactivity_probability'] += result['alloreactivity_probability']
+            features['max_alloreactivity_probability'] = max(
+                features['max_alloreactivity_probability'],
+                result['alloreactivity_probability']
+            )
+    
+    # Normalize
+    if expanded_clones:
+        features['mean_alloreactivity_probability'] /= len(expanded_clones)
+    
+    return torch.tensor(list(features.values()), dtype=torch.float32)
+```
+
+### Classifier Output Schema
+
+```python
+from pydantic import BaseModel
+from typing import List, Optional
+
 class RejectionPrediction(BaseModel):
     sample_id: str
-    rejection_probability: float          # 0–1
+    sample_source: str                        # "biopsy" | "urine"
+    rejection_probability: float             # 0–1
     rejection_predicted: bool
-    banff_class_predicted: str            # "1A" | "1B" | "2A" | "2B" | "3" | "borderline" | "none"
-    banff_class_probabilities: dict       # {class: probability}
-    treatment_response_predicted: str    # "first_line" | "escalation_required" | "refractory"
-    confidence_score: float              # 0–1; <0.7 → flag for expert review
-    attention_weights: dict              # which cells drove the prediction
-    key_features: List[str]              # top pathway/gene features
-    recommended_action: str             # "routine_followup" | "repeat_in_2wk" | "for_cause_biopsy"
+    banff_class_predicted: str               # "1A"|"1B"|"2A"|"2B"|"3"|"borderline"|"none"
+    banff_class_probabilities: dict          # {class: probability} for all 7 classes
+    treatment_response_predicted: str        # "first_line"|"escalation_required"|"refractory"
+    confidence_score: float                  # 0–1
+    flag_for_expert_review: bool             # True if confidence < 0.7
+    n_expanded_clones_detected: int
+    top_alloreactive_clones: List[dict]      # Top clones by alloreactivity probability
+    key_pathway_activations: List[str]       # Top activated pathways driving prediction
+    attention_top_cells: List[str]           # Cell barcodes with highest attention weights
+    recommended_action: str                  # "routine_followup"|"repeat_in_2wk"|"for_cause_biopsy"
+```
+
+---
+
+## PHASE 2 — APPLICATION 4: RAG IMMUNOSUPPRESSION ADVISOR
+
+**Build second — engineering problem, not a data problem. The existing JCI dataset is sufficient.**
+
+Note: The RAG is a high-value layer on top of the classifier, not the primary product. It answers the downstream question: *given that we've detected rejection, which drug should we use?* It ingests the CD8EXP gene signature, retrieves relevant literature via FAISS, and generates a structured IS adjustment report via the Claude API.
+
+### Architecture
+
+```
+Patient CD8EXP gene signature
+        ↓
+Gene expression profile extraction
+        ↓
+PubMedBERT query embedding
+        ↓
+FAISS retrieval → top-k literature chunks (~482 paper corpus)
+        ↓
+Drug-target mapping lookup
+        ↓
+Claude API (claude-sonnet-4-20250514) with retrieved context
+        ↓
+Structured ISReport (Pydantic)
+```
+
+The drug-target logic grounded in the JCI paper:
+- **Belatacept-resistant rejection:** elevated RPTOR, RICTOR + low TSC1, TSC2 → switch to everolimus (mTOR inhibitor)
+- **Iscalimab-resistant rejection:** elevated FKBP1A → switch to tacrolimus (FKBP1A binds tacrolimus)
+- **Tacrolimus-resistant rejection:** low FKBP1A expression → consider CD28/CD40 pathway targeting
+
+Build `apps/app4_rag/` per the original CLAUDE.md specifications. Use FAISS (not Pinecone) for the literature index — the corpus is static and FAISS is sufficient for a fixed ~482-paper dataset.
+
+---
+
+## PHASE 3 — APPLICATION 2: CLONOTYPE EXPANSION DETECTOR
+
+**Three-model anomaly detection ensemble. Pinecone alloreactivity estimates feed directly into this.**
+
+The expansion detector now has a fourth signal it didn't have before: database evidence. When App 2 identifies a candidate expanded clonotype, it queries Pinecone and surfaces: "this CDR3 sequence is 94% similar to a confirmed alloreactive clone seen in 12 prior patients." That context transforms a statistical detection into a biologically grounded one.
+
+Build `apps/app2_clonotype/` per the original CLAUDE.md specifications, with the following addition:
+
+```python
+def detect_and_enrich(adata, patient_id: str) -> list[ClonotypePrediction]:
+    """
+    Detect expanded clonotypes AND enrich each with Pinecone similarity evidence.
+    """
+    # Step 1: Run anomaly ensemble (Isolation Forest + RF + Autoencoder)
+    candidates = run_expansion_ensemble(adata)
+    
+    # Step 2: Enrich each candidate with database evidence
+    for clone in candidates:
+        db_result = estimate_alloreactivity(
+            clone.TRB_cdr3,
+            hla_context=get_patient_hla(patient_id)
+        )
+        clone.alloreactivity_probability = db_result['alloreactivity_probability']
+        clone.alloreactivity_confidence = db_result['confidence']
+        clone.n_database_supporting_clones = db_result['n_supporting_clones']
+        clone.top_database_match_cdr3 = db_result['top_match_cdr3']
+        clone.top_database_match_similarity = db_result['top_match_similarity']
+    
+    # Step 3: After processing, upsert new confirmed clones to Pinecone
+    # (Only upsert if alloreactivity is confirmed or high-confidence predicted)
+    for clone in candidates:
+        if clone.alloreactivity_probability and clone.alloreactivity_probability > 0.8:
+            upsert_tcr(build_tcr_record(clone, patient_id, adata))
+    
+    return candidates
 ```
 
 ---
 
 ## PHASE 4 — APPLICATION 5: LONGITUDINAL CLONE TRACKER
 
-**Requires serial biopsies. POC feasible on 4 JCI patients.**
+**Temporal graph neural network. Pinecone enables cross-patient clone identity matching.**
 
-### Architecture: Temporal Graph Neural Network
+Beyond tracking the same clone within one patient over time, Pinecone enables a new capability: identifying when a clone in a new patient is structurally similar to a clone from a prior patient that had a known trajectory. This is analogous to a radiologist saying "this lesion looks like the ones we saw in patients who later progressed" — now you have database evidence for that intuition.
 
-Model the patient's immune state as a graph evolving over time. Nodes = clonotypes. Edges = shared CDR3 sequences or shared V/J gene usage. Node features = gene expression profile at that time point. Track node persistence, appearance, and disappearance across time.
+Build `apps/app5_longitudinal/` per the original CLAUDE.md specifications.
 
-### 4A. Clonotype Matching Across Time Points
-
-Build `apps/app5_longitudinal/clone_matcher.py`:
-
+Phenotype transition risk table (from JCI paper observations):
 ```python
-def match_clonotypes_across_timepoints(patient_biopsies: List[AnnData]) -> pd.DataFrame:
-    """
-    Match clonotypes across serial biopsies for a single patient.
-    Returns a tracking table: one row per (clone_id, timepoint) pair.
-    """
-    all_clones = {}
-    
-    for adata in patient_biopsies:
-        timepoint = adata.obs['post_transplant_day'].iloc[0]
-        for clone_id in adata.obs['clone_id'].unique():
-            if clone_id == 'nan': continue
-            clone_cells = adata[adata.obs['clone_id'] == clone_id]
-            
-            all_clones[(clone_id, timepoint)] = {
-                'TRB_cdr3': clone_cells.obs['TRB_cdr3'].iloc[0],
-                'TRA_cdr3': clone_cells.obs['TRA_cdr3'].iloc[0],
-                'size': len(clone_cells),
-                'phenotype': clone_cells.obs['cd8_subset'].mode()[0],
-                'mean_GZMB': float(clone_cells[:, 'GZMB'].X.mean()) if 'GZMB' in adata.var_names else None,
-                'mean_TOX': float(clone_cells[:, 'TOX'].X.mean()) if 'TOX' in adata.var_names else None,
-                'mean_ITGAE': float(clone_cells[:, 'ITGAE'].X.mean()) if 'ITGAE' in adata.var_names else None,
-            }
-    
-    tracking_df = pd.DataFrame(all_clones).T
-    tracking_df.index.names = ['clone_id', 'post_transplant_day']
-    return tracking_df
-```
-
-### 4B. Phenotype Transition Modeling
-
-Build `apps/app5_longitudinal/phenotype_transitions.py`:
-
-Track phenotype transitions for each persistent clonotype. Example transitions from JCI paper:
-- CD8ACTIV → CD8EXH (treatment response, exhaustion)
-- CD8EXH → CD8RM (persistent, adapted to immune pressure)
-- CD8RM → CD8ACTIV (reactivation — danger signal)
-
-```python
-# Build transition matrix per patient
-# Rows: phenotype at time T
-# Columns: phenotype at time T+1
-# Values: count of clonotypes making each transition
-
 PHENOTYPE_TRANSITION_RISK = {
-    ('CD8RM', 'CD8ACTIV'): 'HIGH',      # Reactivation of resident memory → escalate IS
-    ('CD8EXH', 'CD8ACTIV'): 'HIGH',     # Re-emergence from exhaustion
-    ('CD8ACTIV', 'CD8EXH'): 'LOW',      # Exhaustion = treatment working
-    ('CD8ACTIV', 'CD8RM'): 'MODERATE',  # Persistent but adapting
-    ('CD8EXP', 'CD8EXP'): 'HIGH',       # Persistent expansion
+    ('CD8RM', 'CD8ACTIV'):  'HIGH',      # Reactivation of resident memory → escalate IS
+    ('CD8EXH', 'CD8ACTIV'): 'HIGH',      # Re-emergence from exhaustion — dangerous
+    ('CD8ACTIV', 'CD8EXH'): 'LOW',       # Exhaustion = treatment working
+    ('CD8ACTIV', 'CD8RM'):  'MODERATE',  # Persistent but adapting
+    ('CD8EXP', 'CD8EXP'):   'HIGH',      # Persistent expansion despite treatment
 }
-```
-
-### 4C. Graft Health Score
-
-Build `apps/app5_longitudinal/health_score.py`:
-
-```python
-def compute_graft_health_score(tracking_df, clinical_df, timepoint):
-    """
-    Composite score integrating clonotype dynamics + gene expression + clinical markers.
-    Scale: 0 (active rejection) to 100 (stable graft)
-    Analogous to RECIST response criteria in oncology.
-    """
-    components = {}
-    
-    # Component 1: Clonotype expansion trajectory (40% weight)
-    current_expanded = tracking_df.xs(timepoint)['is_expanded'].sum()
-    prior_expanded = tracking_df.xs(prior_timepoint)['is_expanded'].sum() if prior_timepoint else current_expanded
-    expansion_delta = current_expanded - prior_expanded
-    components['clonotype_score'] = 100 - min(100, current_expanded * 5 + expansion_delta * 10)
-    
-    # Component 2: Phenotype danger signals (30% weight)
-    dangerous_transitions = count_dangerous_transitions(tracking_df, timepoint)
-    components['phenotype_score'] = 100 - min(100, dangerous_transitions * 20)
-    
-    # Component 3: Clinical markers (30% weight)
-    creatinine = clinical_df.loc[timepoint, 'creatinine']
-    baseline_creatinine = clinical_df['creatinine'].iloc[0]
-    cr_ratio = creatinine / baseline_creatinine
-    components['clinical_score'] = 100 - min(100, (cr_ratio - 1) * 100)
-    
-    weights = {'clonotype_score': 0.4, 'phenotype_score': 0.3, 'clinical_score': 0.3}
-    composite = sum(components[k] * weights[k] for k in components)
-    
-    return {'composite_score': composite, 'components': components}
-```
-
-### 4D. Clinical Outputs
-
-```python
-class LongitudinalReport(BaseModel):
-    patient_id: str
-    timepoint: int                          # Post-transplant day
-    n_expanded_clones: int
-    n_persistent_clones: int               # Present at this AND prior timepoint
-    n_new_clones: int                      # First appearance at this timepoint
-    n_disappeared_clones: int              # Present prior, absent now
-    dominant_phenotype: str
-    dangerous_transitions_detected: List[dict]
-    graft_health_score: float              # 0–100
-    trajectory: str                        # "improving" | "stable" | "worsening"
-    early_warning: Optional[str]           # Populated if a concerning pattern detected
-    recommended_action: str
 ```
 
 ---
 
 ## PHASE 5 — APPLICATION 3: URINE-BASED MONITOR
 
-**Requires paired urine + biopsy data. POC on 1 JCI patient. Needs prospective collection.**
+**Requires paired urine + biopsy data. Same classifier architecture as App 1, trained on urine-derived cells.**
 
-### Architecture
+The urine monitor shares the MIL architecture with App 1 but is trained on urine-derived cells rather than biopsy cells, with urine-specific preprocessing to handle noise artifacts.
 
-Same as App 1 (rejection classifier) but trained on urine-derived cells instead of biopsy cells. Key challenge: noise correction for urine-specific artifacts.
+**Urine-specific noise corrections:**
+- Bladder epithelium contamination: filter KRT7, KRT20, UPK1A, UPK2, UPK3A, EPCAM+ cells
+- Variable cellularity: normalize by total T cells recovered, not total cells
+- Higher MT threshold: <30% mitochondrial reads (vs. <20% for biopsy)
+- Use cell fractions rather than absolute counts
 
-### 5A. Urine-Specific Preprocessing
-
-Build `apps/app3_urine/urine_preprocess.py`:
-
-Urine noise sources and corrections:
-- **Variable cellularity:** normalize by total T cells recovered, not total cells
-- **Bladder epithelium contamination:** filter out UROTHELIUM+ cells (KRT7, KRT20, UPK1A, UPK2)
-- **Dilution effects:** use cell fractions rather than absolute counts
-- **Cell viability:** filter cells with >30% mitochondrial reads (higher threshold than biopsy)
-
-```python
-BLADDER_EPITHELIUM_MARKERS = ['KRT7', 'KRT20', 'UPK1A', 'UPK2', 'UPK3A', 'EPCAM']
-TUBULAR_EPITHELIUM_MARKERS = ['LCN2', 'HAVCR1', 'SLC34A1', 'CUBN']  # Kidney origin — keep these
-
-def filter_urine_artifacts(adata):
-    # Remove bladder-origin cells
-    bladder_score = score_gene_set(adata, BLADDER_EPITHELIUM_MARKERS)
-    adata = adata[bladder_score < 0.3]
-    
-    # Higher MT threshold for urine
-    adata = adata[adata.obs['pct_counts_mt'] < 30]
-    
-    return adata
-```
-
-### 5B. Urine-Biopsy Mapping Model
-
-```python
-class UrineBiopsyMapper(nn.Module):
-    """
-    Learns the mapping: urine cell composition → biopsy rejection probability
-    Trained on paired urine-biopsy samples (≤72 hours apart)
-    """
-    def __init__(self):
-        super().__init__()
-        # Input: urine-derived features (clonotype expansion, T cell fraction, phenotype distribution)
-        # Target: biopsy-confirmed rejection status
-        
-        self.feature_encoder = nn.Sequential(
-            nn.Linear(50, 128), nn.ReLU(), nn.Dropout(0.3),
-            nn.Linear(128, 64), nn.ReLU()
-        )
-        self.rejection_head = nn.Linear(64, 1)     # sigmoid → rejection probability
-        self.confidence_head = nn.Linear(64, 1)    # confidence calibration
-```
+Build `apps/app3_urine/` per the original CLAUDE.md specifications.
 
 ---
 
@@ -924,16 +755,17 @@ class UrineBiopsyMapper(nn.Module):
 Build `api/main.py` using FastAPI:
 
 ```python
-from fastapi import FastAPI, UploadFile, BackgroundTasks
-from api.routers import classifier, clonotype, urine, rag, longitudinal
+from fastapi import FastAPI
+from api.routers import classifier, clonotype, urine, rag, longitudinal, tcr_db
 
-app = FastAPI(title="Transplant AI Platform", version="0.1.0")
+app = FastAPI(title="AlloScan Platform", version="0.2.0")
 
-app.include_router(classifier.router, prefix="/v1/classify")
-app.include_router(clonotype.router, prefix="/v1/clonotype")
-app.include_router(urine.router, prefix="/v1/urine")
-app.include_router(rag.router, prefix="/v1/rag")
+app.include_router(classifier.router,   prefix="/v1/classify")
+app.include_router(clonotype.router,    prefix="/v1/clonotype")
+app.include_router(urine.router,        prefix="/v1/urine")
+app.include_router(rag.router,          prefix="/v1/rag")
 app.include_router(longitudinal.router, prefix="/v1/longitudinal")
+app.include_router(tcr_db.router,       prefix="/v1/tcr")    # ← new
 ```
 
 **Core endpoints:**
@@ -945,8 +777,11 @@ app.include_router(longitudinal.router, prefix="/v1/longitudinal")
 | POST | `/v1/urine/predict` | Run urine rejection monitor |
 | POST | `/v1/rag/report` | Generate IS recommendation report |
 | POST | `/v1/longitudinal/track` | Run longitudinal clone tracker |
-| GET | `/v1/patient/{patient_id}/timeline` | Full patient timeline across all apps |
-| GET | `/health` | Health check |
+| POST | `/v1/tcr/upsert` | Add confirmed TCR to Pinecone database |
+| GET  | `/v1/tcr/query` | Query similar TCRs by CDR3 sequence |
+| GET  | `/v1/tcr/alloreactivity` | Estimate alloreactivity for new clone |
+| GET  | `/v1/patient/{patient_id}/timeline` | Full patient timeline across all apps |
+| GET  | `/health` | Health check |
 
 ---
 
@@ -956,6 +791,7 @@ app.include_router(longitudinal.router, prefix="/v1/longitudinal")
 - Any files in `data/raw/`, `data/processed/`, `data/clinical/`
 - Any `.h5ad`, `.rds`, `.fastq`, `.bam` files
 - Any file containing patient IDs or clinical data
+- Pinecone API keys
 
 **Add to `.gitignore`:**
 ```
@@ -977,68 +813,78 @@ models/weights/
 - Dates → shifted by random offset per patient (preserve intervals)
 - No MRN, SSN, name, address, or any of the 18 HIPAA identifiers
 - Validate de-identification before any data transfer: `pipeline/deidentification/validate_deident.py`
+- Pinecone metadata must contain only de-identified fields — patient_id must be study code, never MRN
 
 **IRB checklist before starting:**
-- Verify existing IRB protocol permits external collaborators
-- Verify protocol permits AI/ML model development
+- Verify existing IRB protocol permits external collaborators and AI/ML model development
 - Execute Data Use Agreement (DUA) before any data transfer
+- Verify institutional IP position on data generated under NIH funding (University TTO)
 - If company entity formed: DUA between entity and UC Cincinnati / Stanford / UCSF
 
 ---
 
 ## EVALUATION METRICS
 
-### App 1 (Rejection Classifier)
+### App 1 (Rejection Classifier) — Primary commercial deliverable
 - Primary: AUROC, sensitivity at 95% specificity
 - Secondary: macro-averaged F1 across Banff classes
-- Clinical target: sensitivity ≥ 90% for any rejection vs. sensitivity ≥ 85% for Banff class
+- Clinical target: sensitivity ≥ 90% for any rejection, ≥ 85% per Banff class
+- Kit integration target: inference time < 60 seconds per sample on standard GPU
 
 ### App 2 (Clonotype Detector)
 - Primary: sensitivity and PPV at operating threshold
 - Secondary: calibration curve (predicted vs. observed expansion probability)
-- Alloreactivity prediction: compared against Jurkat 76 MLR ground truth
+- Alloreactivity prediction: compared against Jurkat 76 MLR ground truth (5 confirmed clones)
+- Database enrichment: % of new clones with ≥1 high-confidence Pinecone neighbor
 
 ### App 3 (Urine Monitor)
 - Primary: AUROC for rejection prediction from urine vs. paired biopsy ground truth
-- Secondary: false negative rate (missed rejections are the critical failure mode)
+- Secondary: false negative rate — missed rejections are the critical failure mode
+- Noise correction: % bladder epithelium cells successfully filtered
 
 ### App 4 (RAG System)
-- Retrieval: Recall@K (does the relevant paper appear in top-K retrieved chunks?)
-- Generation: Clinical expert rating of recommendation quality (Likert 1–5)
+- Retrieval: Recall@K (relevant paper in top-K retrieved chunks)
+- Generation: clinical expert rating of recommendation quality (Likert 1–5)
 - Factual accuracy: citation verification against source documents
 
 ### App 5 (Longitudinal Tracker)
 - Clonotype matching accuracy: % of true persistent clones correctly identified
 - Trajectory classification: accuracy of improving/stable/worsening vs. clinical ground truth
-- Early warning lead time: how many days before clinical rejection does the system alert?
+- Cross-patient match rate: % of new clones with a Pinecone neighbor from prior patients
+
+### TCR Similarity Database (Pinecone)
+- Query latency: <100ms for top-20 nearest neighbor search
+- Alloreactivity prediction accuracy vs. MLR ground truth (as database grows)
+- Database growth rate: TCR vectors added per month as platform scales
 
 ---
 
-## BUILD ORDER & MILESTONES
+## BUILD ORDER
 
-| Phase | Application | Blocker | POC Target |
-|-------|-------------|---------|------------|
-| 0 | Data pipeline | Access to Cell Ranger outputs + clinical metadata | Week 2 |
-| 1 | App 4 — RAG | None (engineering only) | **Week 3** |
-| 2 | App 2 — Clonotype detector | TCR data with expansion labels | Week 5 |
-| 3 | App 1 — Rejection classifier | 100+ biopsies (POC on 13) | Week 8 |
-| 4 | App 5 — Longitudinal tracker | Serial biopsy data (POC on 4 patients) | Week 10 |
-| 5 | App 3 — Urine monitor | Paired urine + biopsy data | Week 14 |
-| 6 | API layer | All app modules complete | Week 12 |
-| 7 | Frontend | API complete | Week 14 |
+| Phase | Component | Blocker | Notes |
+|-------|-----------|---------|-------|
+| 0 | Data pipeline + Pinecone TCR DB | Cell Ranger outputs + clinical metadata | Foundation for everything |
+| 1 | App 1 — Rejection classifier | Labeled biopsy data (POC on 13 JCI biopsies) | **Core commercial product** |
+| 2 | App 4 — RAG IS Advisor | None (engineering only) | High-value layer on classifier |
+| 3 | App 2 — Clonotype detector | TCR data with expansion labels | Pinecone enrichment built-in |
+| 4 | App 5 — Longitudinal tracker | Serial biopsy data (POC on 4 patients) | |
+| 5 | App 3 — Urine monitor | Paired urine + biopsy data | Requires prospective collection |
+| 6 | API layer | All app modules complete | |
+| 7 | Frontend | API complete | Static HTML for institutional pitches |
 
-**Critical path: Phase 0 → Phase 1 → Phase 6 (API) → Phase 7 (Frontend)**
-
-App 4 (RAG) can be demoed at the UAMS Symposium (April 21) with the existing JCI dataset and literature corpus. That is the immediate milestone.
+**Critical path: Phase 0 (pipeline + Pinecone) → Phase 1 (classifier) → Phase 6 (API)**
 
 ---
 
 ## NOTES FOR CLAUDE CODE
 
-- Always write tests alongside implementation. Fixture data in `tests/fixtures/` should be small synthetic AnnData objects (50 cells, 100 genes) that do not contain real patient data.
-- When working with AnnData objects, never call `.X.toarray()` on the full matrix — always subset first. These matrices are large and sparse.
-- All model training should log to `models/evaluation/` with timestamp-stamped directories. Never overwrite prior evaluation runs.
-- The RAG system is the highest-priority deliverable. If in doubt about build order, do App 4 first.
-- When the literature corpus is not yet available, mock the retrieval step with 5–10 hardcoded JCI paper excerpts so the generation pipeline can be developed and tested independently.
-- Clinical output schemas are contracts. Once defined, do not change field names without updating all downstream consumers.
-- Every prediction endpoint must return a `confidence_score`. Predictions with confidence < 0.7 must include a `flag_for_expert_review: true` field.
+- **The rejection classifier is the primary deliverable.** When in doubt about priority, work on App 1. App 4 (RAG) is high value but is secondary to getting the classifier working end-to-end.
+- **Pinecone is live infrastructure, not a mock.** The TCR database is not a demo component — it feeds the classifier's TCR feature vector and App 2's alloreactivity enrichment in production. Build it correctly from the start.
+- **Never call `.X.toarray()` on the full AnnData matrix.** Always subset to cells of interest first. These matrices are (n_cells × 3000) sparse and will exhaust memory if densified in full.
+- **The input to the classifier is variable-size by design.** n_cells changes per sample. The MIL architecture handles this — do not try to pad or truncate cells to a fixed count.
+- **Always write tests alongside implementation.** Fixture data in `tests/fixtures/` should be small synthetic AnnData objects (50 cells, 100 genes) that contain no real patient data.
+- **All model training logs to `models/evaluation/` with timestamp-stamped directories.** Never overwrite prior evaluation runs.
+- **Every prediction endpoint must return a `confidence_score`.** Predictions with confidence < 0.7 must include `flag_for_expert_review: true`.
+- **Clinical output schemas are contracts.** Once defined, do not change field names without updating all downstream consumers.
+- **Pinecone upserts happen automatically after each patient is processed.** Do not require manual triggering — the database should grow silently as part of the normal inference pipeline.
+- **When the full dataset is not yet available**, mock the Pinecone responses with 5–10 hardcoded JCI-derived TCR sequences so the classifier's TCR feature extraction can be developed and tested independently.

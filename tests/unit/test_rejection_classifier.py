@@ -6,7 +6,7 @@ import anndata as ad
 
 from apps.app1_classifier.cell_level_model import CellLevelEncoder, SampleLevelAggregator
 from apps.app1_classifier.pathway_model import compute_pathway_scores, PATHWAY_GENE_SETS
-from apps.app1_classifier.interaction_model import compute_interaction_features
+from apps.app1_classifier.tcr_features import extract_tcr_features_mock, TCR_FEATURE_DIM
 from apps.app1_classifier.fusion import (
     AsymmetricTverskyLoss,
     RejectionClassifier,
@@ -67,29 +67,38 @@ def test_pathway_scores():
     assert "cytotoxicity" in scores.columns or "mtor_activation" in scores.columns
 
 
-def test_interaction_features():
-    adata = create_synthetic_adata(patient_id="TXP-001")
-    feats = compute_interaction_features(adata)
-    assert len(feats) == 1
-    assert feats.shape[1] > 0
+def test_tcr_features_mock():
+    clones = [
+        {"TRB_cdr3": "CASSLAPGATNEKLFF", "clone_size": 5, "cd8_subset": "CD8ACTIV"},
+        {"TRB_cdr3": "CASSLQGATEAFF", "clone_size": 3, "cd8_subset": "CD8EXH"},
+    ]
+    feats = extract_tcr_features_mock(clones)
+    assert feats.shape == (TCR_FEATURE_DIM,)
+    assert feats[0].item() == 2.0  # n_expanded_clones
+
+
+def test_tcr_features_mock_empty():
+    feats = extract_tcr_features_mock([])
+    assert feats.shape == (TCR_FEATURE_DIM,)
+    assert feats.sum().item() == 0.0
 
 
 def test_prepare_sample():
     adata = create_synthetic_adata(patient_id="TXP-001")
-    sample = prepare_sample(adata, "SAMPLE-001", pathway_dim=30, interaction_dim=50)
+    sample = prepare_sample(adata, "SAMPLE-001", pathway_dim=30, tcr_dim=50)
     assert sample["cell_expr"].shape == (50, 100)
     assert sample["pathway_scores"].shape == (30,)
-    assert sample["interaction_feats"].shape == (50,)
+    assert sample["tcr_feats"].shape == (50,)
     assert "rejection_label" in sample
     assert "banff_label" in sample
 
 
 def test_rejection_classifier_forward():
-    model = RejectionClassifier(n_genes=100, pathway_dim=30, interaction_dim=50)
+    model = RejectionClassifier(n_genes=100, pathway_dim=30, tcr_dim=50)
     cells = torch.randn(20, 100)
     pathway = torch.randn(30)
-    interaction = torch.randn(50)
-    out = model(cells, pathway, interaction)
+    tcr = torch.randn(50)
+    out = model(cells, pathway, tcr)
     assert "rejection_logit" in out
     assert "banff_logits" in out
     assert out["banff_logits"].shape == (len(BANFF_CLASSES),)
@@ -103,10 +112,10 @@ def test_trainer_train_and_predict():
     combined = ad.concat(adatas, join="outer")
     combined.obs_names_make_unique()
 
-    dataset = prepare_dataset(combined, pathway_dim=30, interaction_dim=50)
+    dataset = prepare_dataset(combined, pathway_dim=30, tcr_dim=50)
     n_genes = dataset[0]["cell_expr"].shape[1]
 
-    trainer = RejectionClassifierTrainer(n_genes=n_genes, pathway_dim=30, interaction_dim=50)
+    trainer = RejectionClassifierTrainer(n_genes=n_genes, pathway_dim=30, tcr_dim=50)
 
     # Train 3 epochs
     for _ in range(3):
@@ -114,7 +123,7 @@ def test_trainer_train_and_predict():
             trainer.train_step(
                 cell_expr=sample["cell_expr"],
                 pathway_scores=sample["pathway_scores"],
-                interaction_feats=sample["interaction_feats"],
+                tcr_feats=sample["tcr_feats"],
                 rejection_label=sample["rejection_label"],
                 banff_label=sample["banff_label"],
                 response_label=sample["response_label"],
@@ -124,7 +133,7 @@ def test_trainer_train_and_predict():
     pred = trainer.predict(
         dataset[0]["cell_expr"],
         dataset[0]["pathway_scores"],
-        dataset[0]["interaction_feats"],
+        dataset[0]["tcr_feats"],
     )
     assert 0 <= pred["rejection_probability"] <= 1
     assert pred["banff_class_predicted"] in BANFF_CLASSES
@@ -143,6 +152,7 @@ def test_rejection_prediction_schema():
         recommended_action="for_cause_biopsy",
     )
     assert pred.flag_for_expert_review is True  # confidence < 0.7
+    assert pred.sample_source == "biopsy"  # default
 
 
 def test_rejection_prediction_high_confidence():

@@ -10,19 +10,19 @@ import torch
 
 from apps.app1_classifier.fusion import BANFF_CLASSES, RESPONSE_CLASSES
 from apps.app1_classifier.pathway_model import compute_pathway_scores
-from apps.app1_classifier.interaction_model import compute_interaction_features
+from apps.app1_classifier.tcr_features import extract_tcr_features_mock
 
 
 def prepare_sample(
     adata,
     sample_id: str,
     pathway_dim: int = 30,
-    interaction_dim: int = 50,
+    tcr_dim: int = 50,
 ) -> Dict[str, torch.Tensor]:
     """
     Prepare a single biopsy sample for the classifier.
 
-    Extracts cell expressions, pathway scores, and interaction features,
+    Extracts cell expressions, pathway scores, and TCR features,
     then pads/truncates to expected dimensions.
 
     Parameters
@@ -32,12 +32,12 @@ def prepare_sample(
     sample_id : str
     pathway_dim : int
         Expected pathway feature dimension.
-    interaction_dim : int
-        Expected interaction feature dimension.
+    tcr_dim : int
+        Expected TCR feature dimension.
 
     Returns
     -------
-    Dict with 'cell_expr', 'pathway_scores', 'interaction_feats' tensors,
+    Dict with 'cell_expr', 'pathway_scores', 'tcr_feats' tensors,
     plus label tensors if labels are available in .obs.
     """
     sample_mask = adata.obs["sample_id"] == sample_id
@@ -54,15 +54,15 @@ def prepare_sample(
     pathway_vals = pathway_df.values.flatten()
     pathway_tensor = _pad_or_truncate(pathway_vals, pathway_dim)
 
-    # Scale 3: Interaction features
-    interaction_df = compute_interaction_features(sample_adata)
-    interaction_vals = interaction_df.values.flatten()
-    interaction_tensor = _pad_or_truncate(interaction_vals, interaction_dim)
+    # Scale 3: TCR/Pinecone features (mock when Pinecone unavailable)
+    expanded_clones = _extract_expanded_clone_info(sample_adata)
+    tcr_tensor = extract_tcr_features_mock(expanded_clones)
+    tcr_tensor = _pad_or_truncate(tcr_tensor.numpy(), tcr_dim)
 
     result = {
         "cell_expr": cell_expr,
         "pathway_scores": pathway_tensor,
-        "interaction_feats": interaction_tensor,
+        "tcr_feats": tcr_tensor,
     }
 
     # Extract labels if available
@@ -103,10 +103,35 @@ def _pad_or_truncate(arr: np.ndarray, target_dim: int) -> torch.Tensor:
         return torch.FloatTensor(padded)
 
 
+def _extract_expanded_clone_info(adata) -> List[Dict]:
+    """Extract expanded clone info from AnnData for TCR feature computation."""
+    clones = []
+    if "clone_id" not in adata.obs.columns or "is_expanded" not in adata.obs.columns:
+        return clones
+
+    expanded = adata.obs[adata.obs["is_expanded"] == True]  # noqa: E712
+    for clone_id in expanded["clone_id"].unique():
+        clone_str = str(clone_id)
+        if clone_str in ("nan", "none", "None", ""):
+            continue
+        clone_cells = expanded[expanded["clone_id"] == clone_id]
+        # Use clone_id_size if available (true clone size), else count cells
+        if "clone_id_size" in clone_cells.columns:
+            size = int(clone_cells["clone_id_size"].iloc[0])
+        else:
+            size = len(clone_cells)
+        clones.append({
+            "TRB_cdr3": str(clone_cells["TRB_cdr3"].iloc[0]) if "TRB_cdr3" in clone_cells.columns else "",
+            "clone_size": size,
+            "cd8_subset": str(clone_cells["cd8_subset"].iloc[0]) if "cd8_subset" in clone_cells.columns else "unknown",
+        })
+    return clones
+
+
 def prepare_dataset(
     adata,
     pathway_dim: int = 30,
-    interaction_dim: int = 50,
+    tcr_dim: int = 50,
 ) -> List[Dict[str, torch.Tensor]]:
     """
     Prepare all samples in an AnnData for training.
@@ -116,6 +141,6 @@ def prepare_dataset(
     samples = adata.obs["sample_id"].unique()
     dataset = []
     for sid in samples:
-        sample_data = prepare_sample(adata, sid, pathway_dim, interaction_dim)
+        sample_data = prepare_sample(adata, sid, pathway_dim, tcr_dim)
         dataset.append(sample_data)
     return dataset

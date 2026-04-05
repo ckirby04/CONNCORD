@@ -4,7 +4,7 @@ Multi-Scale Fusion Rejection Classifier.
 Combines three scales of biological signal:
   Scale 1: Cell-level gene expression (attention-based MIL)
   Scale 2: Pathway-level enrichment scores
-  Scale 3: Cell-cell interaction features
+  Scale 3: TCR/Pinecone features (alloreactivity estimates from database)
 
 Multi-task output heads:
   - Binary rejection prediction
@@ -56,7 +56,7 @@ class RejectionClassifier(nn.Module):
 
     Architecture:
         Cell embeddings (from CellLevelEncoder + attention aggregation)
-        → concat with pathway scores + interaction features
+        → concat with pathway scores + TCR/Pinecone features
         → fusion MLP
         → multi-task output heads
     """
@@ -66,7 +66,7 @@ class RejectionClassifier(nn.Module):
         n_genes: int = 100,
         cell_embedding_dim: int = 256,
         pathway_dim: int = 30,
-        interaction_dim: int = 50,
+        tcr_dim: int = 50,
         fusion_hidden: int = 256,
     ):
         super().__init__()
@@ -76,7 +76,7 @@ class RejectionClassifier(nn.Module):
         self.aggregator = SampleLevelAggregator(embedding_dim=cell_embedding_dim)
 
         # Fusion layer
-        total_dim = cell_embedding_dim + pathway_dim + interaction_dim
+        total_dim = cell_embedding_dim + pathway_dim + tcr_dim
         self.fusion = nn.Sequential(
             nn.Linear(total_dim, fusion_hidden),
             nn.ReLU(),
@@ -95,7 +95,7 @@ class RejectionClassifier(nn.Module):
         self,
         cell_expressions: torch.Tensor,
         pathway_scores: torch.Tensor,
-        interaction_features: torch.Tensor,
+        tcr_features: torch.Tensor,
     ) -> Dict[str, torch.Tensor]:
         """
         Forward pass for a single biopsy sample.
@@ -104,7 +104,7 @@ class RejectionClassifier(nn.Module):
         ----------
         cell_expressions : Tensor (n_cells, n_genes)
         pathway_scores : Tensor (pathway_dim,)
-        interaction_features : Tensor (interaction_dim,)
+        tcr_features : Tensor (tcr_dim,)
 
         Returns
         -------
@@ -119,7 +119,7 @@ class RejectionClassifier(nn.Module):
         fused = torch.cat([
             biopsy_embedding,
             pathway_scores,
-            interaction_features,
+            tcr_features,
         ], dim=-1)
 
         # Fusion MLP
@@ -154,7 +154,7 @@ class RejectionClassifierTrainer:
         self,
         n_genes: int = 100,
         pathway_dim: int = 30,
-        interaction_dim: int = 50,
+        tcr_dim: int = 50,
         tversky_alpha: float = 0.7,
         tversky_beta: float = 0.3,
         lr: float = 1e-3,
@@ -165,7 +165,7 @@ class RejectionClassifierTrainer:
         self.model = RejectionClassifier(
             n_genes=n_genes,
             pathway_dim=pathway_dim,
-            interaction_dim=interaction_dim,
+            tcr_dim=tcr_dim,
         ).to(self.device)
 
         # Loss functions
@@ -182,7 +182,7 @@ class RejectionClassifierTrainer:
         self,
         cell_expr: torch.Tensor,
         pathway_scores: torch.Tensor,
-        interaction_feats: torch.Tensor,
+        tcr_feats: torch.Tensor,
         rejection_label: torch.Tensor,
         banff_label: torch.Tensor,
         response_label: torch.Tensor,
@@ -197,12 +197,12 @@ class RejectionClassifierTrainer:
 
         cell_expr = cell_expr.to(self.device)
         pathway_scores = pathway_scores.to(self.device)
-        interaction_feats = interaction_feats.to(self.device)
+        tcr_feats = tcr_feats.to(self.device)
         rejection_label = rejection_label.to(self.device)
         banff_label = banff_label.to(self.device)
         response_label = response_label.to(self.device)
 
-        outputs = self.model(cell_expr, pathway_scores, interaction_feats)
+        outputs = self.model(cell_expr, pathway_scores, tcr_feats)
 
         # Multi-task loss
         loss_rej = self.rejection_loss(outputs["rejection_logit"], rejection_label.float())
@@ -233,7 +233,7 @@ class RejectionClassifierTrainer:
         Train for one epoch over a dataloader.
 
         Each item in dataloader should be a dict with:
-            cell_expr, pathway_scores, interaction_feats,
+            cell_expr, pathway_scores, tcr_feats,
             rejection_label, banff_label, response_label
         """
         epoch_losses = {}
@@ -242,7 +242,7 @@ class RejectionClassifierTrainer:
             losses = self.train_step(
                 cell_expr=batch["cell_expr"],
                 pathway_scores=batch["pathway_scores"],
-                interaction_feats=batch["interaction_feats"],
+                tcr_feats=batch["tcr_feats"],
                 rejection_label=batch["rejection_label"],
                 banff_label=batch["banff_label"],
                 response_label=batch["response_label"],
@@ -258,7 +258,7 @@ class RejectionClassifierTrainer:
         self,
         cell_expr: torch.Tensor,
         pathway_scores: torch.Tensor,
-        interaction_feats: torch.Tensor,
+        tcr_feats: torch.Tensor,
     ) -> Dict:
         """
         Run inference on a single biopsy sample.
@@ -269,9 +269,9 @@ class RejectionClassifierTrainer:
 
         cell_expr = cell_expr.to(self.device)
         pathway_scores = pathway_scores.to(self.device)
-        interaction_feats = interaction_feats.to(self.device)
+        tcr_feats = tcr_feats.to(self.device)
 
-        outputs = self.model(cell_expr, pathway_scores, interaction_feats)
+        outputs = self.model(cell_expr, pathway_scores, tcr_feats)
 
         # Rejection probability
         rej_prob = torch.sigmoid(outputs["rejection_logit"]).item()
