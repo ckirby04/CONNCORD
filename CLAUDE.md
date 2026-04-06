@@ -222,216 +222,25 @@ Every confirmed alloreactive CDR3 sequence gets embedded as a vector and stored 
 
 This is the compounding flywheel: every patient processed makes future predictions more accurate. At 500+ patients with longitudinal samples, the database contains tens of thousands of TCR vectors with rich metadata — and no competitor without equivalent patient volume can replicate it.
 
-### 0F-1. CDR3 Embedding
+### 0F-1. CDR3 Embedding (`tcr_db/embedder.py`)
 
-Build `tcr_db/embedder.py`:
+- `CDR3Embedder` class using ESM-2 (`facebook/esm2_t6_8M_UR50D`, 320-dim embeddings)
+- `embed(cdr3_sequence) -> list[float]` — tokenize, forward pass, mean-pool over sequence positions
+- `embed_batch(sequences, batch_size=64) -> list[list[float]]` — batch inference for bulk ingestion
+- Thread-safe lazy model loading; validates non-empty amino acid input
 
-```python
-from transformers import AutoTokenizer, AutoModel
-import torch
+### 0F-2. Pinecone Index Setup & Upsert (`tcr_db/indexer.py`)
 
-# Use a protein/TCR-specific language model
-# Options in preference order:
-# 1. ESM-2 (Meta) — general protein LM, strong CDR3 representations
-# 2. TCR-BERT — fine-tuned specifically on TCR sequences if available
-# 3. Amino acid k-mer embeddings as fallback
+- `PineconeIndexer` class — connects via `PINECONE_API_KEY` env var, creates serverless index (cosine, 320-dim) if needed
+- `upsert_tcr(record: TCRRecord)` — embed TRB_cdr3, store vector + full metadata (identity, HLA, clinical, ground truth, phenotype)
+- `upsert_batch(records, batch_size=100)` — batch upsert for efficiency
+- Metadata uses `-1.0` sentinel for `None` alloreactivity_probability to preserve "not assessed" vs "zero"
+- Vector ID format: `{patient_id}::{clone_id}` to avoid collisions
 
-MODEL_NAME = "facebook/esm2_t6_8M_UR50D"  # Lightweight ESM-2 variant
+### 0F-3. Similarity Query (`tcr_db/query.py`)
 
-class CDR3Embedder:
-    def __init__(self):
-        self.tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
-        self.model = AutoModel.from_pretrained(MODEL_NAME)
-        self.model.eval()
-    
-    def embed(self, cdr3_sequence: str) -> list[float]:
-        """
-        Embed a single CDR3 amino acid sequence into a fixed-size vector.
-        Input: string like "CASSLAPGATNEKLFF"
-        Output: list of floats (embedding dimension depends on model)
-        """
-        inputs = self.tokenizer(
-            cdr3_sequence,
-            return_tensors="pt",
-            padding=True,
-            truncation=True,
-            max_length=50  # CDR3s are short, 50 is generous
-        )
-        with torch.no_grad():
-            outputs = self.model(**inputs)
-        
-        # Mean pool over sequence positions for fixed-size representation
-        embedding = outputs.last_hidden_state.mean(dim=1).squeeze().tolist()
-        return embedding
-    
-    def embed_batch(self, sequences: list[str], batch_size: int = 64) -> list[list[float]]:
-        """Batch embed for efficiency during bulk ingestion."""
-        embeddings = []
-        for i in range(0, len(sequences), batch_size):
-            batch = sequences[i:i + batch_size]
-            # ... batch inference
-            embeddings.extend(batch_embeddings)
-        return embeddings
-```
-
-### 0F-2. Pinecone Index Setup & Upsert
-
-Build `tcr_db/indexer.py`:
-
-```python
-from pinecone import Pinecone, ServerlessSpec
-
-pc = Pinecone(api_key=PINECONE_API_KEY)
-
-# Create index once
-pc.create_index(
-    name=PINECONE_INDEX_NAME,
-    dimension=320,              # ESM-2 8M embedding dimension — adjust to match model
-    metric="cosine",            # Cosine similarity for sequence comparison
-    spec=ServerlessSpec(cloud="aws", region="us-east-1")
-)
-
-index = pc.Index(PINECONE_INDEX_NAME)
-
-def upsert_tcr(clone_record: dict):
-    """
-    Store a TCR sequence and its metadata in Pinecone.
-    Called automatically after each new patient is processed.
-    """
-    embedding = embedder.embed(clone_record['TRB_cdr3'])  # Use TRB as primary
-    
-    vector = {
-        "id": f"{clone_record['patient_id']}_{clone_record['clone_id']}",
-        "values": embedding,
-        "metadata": {
-            # Identity
-            "patient_id": clone_record['patient_id'],
-            "clone_id": clone_record['clone_id'],
-            "TRA_cdr3": clone_record['TRA_cdr3'],
-            "TRB_cdr3": clone_record['TRB_cdr3'],
-            "TRB_v_gene": clone_record['TRB_v_gene'],
-            "TRB_j_gene": clone_record['TRB_j_gene'],
-            
-            # HLA context — critical for filtering (alloreactivity is HLA-restricted)
-            "hla_a": clone_record['hla_a'],
-            "hla_b": clone_record['hla_b'],
-            "hla_dr": clone_record['hla_dr'],
-            "n_hla_mismatches": clone_record['n_hla_mismatches'],
-            
-            # Clinical context
-            "is_regimen": clone_record['is_regimen'],         # tacrolimus/belatacept/iscalimab
-            "rejection_type": clone_record['rejection_type'], # ACR/ABMR/borderline/none
-            "banff_class": clone_record['banff_class'],
-            "treatment_response": clone_record['treatment_response'],  # resolved/escalation/refractory
-            
-            # Ground truth (if available)
-            "alloreactivity_confirmed": clone_record.get('alloreactivity_confirmed', False),
-            "alloreactivity_method": clone_record.get('alloreactivity_method', None),  # "MLR" | "predicted"
-            "alloreactivity_probability": clone_record.get('alloreactivity_probability', None),
-            
-            # Phenotype at time of collection
-            "cd8_subset": clone_record['cd8_subset'],         # CD8ACTIV/CD8EXH/CD8RM/etc.
-            "clone_size": clone_record['clone_id_size'],
-            "post_transplant_day": clone_record['post_transplant_day'],
-        }
-    }
-    
-    index.upsert(vectors=[vector])
-```
-
-### 0F-3. Similarity Query
-
-Build `tcr_db/query.py`:
-
-```python
-def query_similar_tcrs(
-    cdr3_sequence: str,
-    top_k: int = 20,
-    hla_filter: dict = None,
-    is_regimen: str = None,
-    confirmed_only: bool = False
-) -> list[dict]:
-    """
-    Find the most similar previously observed TCRs to a new query sequence.
-    
-    This answers: "Have we seen a clone like this before, 
-    and if so, was it alloreactive and how did treatment go?"
-    
-    Args:
-        cdr3_sequence: CDR3 amino acid sequence of the query clone
-        top_k: number of nearest neighbors to return
-        hla_filter: dict of HLA alleles to filter by (alloreactivity is HLA-restricted)
-        is_regimen: filter to specific IS drug if desired
-        confirmed_only: if True, return only MLR-confirmed alloreactive clones
-    
-    Returns:
-        List of matching TCR records with similarity scores and metadata
-    """
-    query_vector = embedder.embed(cdr3_sequence)
-    
-    # Build metadata filter
-    filter_dict = {}
-    if confirmed_only:
-        filter_dict["alloreactivity_confirmed"] = {"$eq": True}
-    if is_regimen:
-        filter_dict["is_regimen"] = {"$eq": is_regimen}
-    if hla_filter:
-        # Filter by shared HLA alleles — alloreactivity is antigen-specific
-        filter_dict["hla_dr"] = {"$eq": hla_filter.get("hla_dr")}
-    
-    results = index.query(
-        vector=query_vector,
-        top_k=top_k,
-        filter=filter_dict if filter_dict else None,
-        include_metadata=True
-    )
-    
-    return [
-        {
-            "clone_id": match.metadata["clone_id"],
-            "TRB_cdr3": match.metadata["TRB_cdr3"],
-            "similarity_score": match.score,           # cosine similarity [0, 1]
-            "alloreactivity_confirmed": match.metadata["alloreactivity_confirmed"],
-            "alloreactivity_probability": match.metadata.get("alloreactivity_probability"),
-            "rejection_type": match.metadata["rejection_type"],
-            "treatment_response": match.metadata["treatment_response"],
-            "is_regimen": match.metadata["is_regimen"],
-            "cd8_subset": match.metadata["cd8_subset"],
-        }
-        for match in results.matches
-    ]
-
-def estimate_alloreactivity(cdr3_sequence: str, hla_context: dict = None) -> dict:
-    """
-    Given a new CDR3 sequence, estimate alloreactivity probability
-    from nearest neighbors in the database.
-    
-    This is the key function that replaces Jurkat 76 wet lab validation
-    for new clones — using database evidence instead of bench experiments.
-    """
-    neighbors = query_similar_tcrs(cdr3_sequence, top_k=10, hla_filter=hla_context)
-    
-    if not neighbors:
-        return {"alloreactivity_probability": None, "confidence": "insufficient_data"}
-    
-    # Weight alloreactivity probability by similarity score
-    confirmed_neighbors = [n for n in neighbors if n["alloreactivity_confirmed"]]
-    weighted_score = sum(
-        n["similarity_score"] * (1.0 if n["alloreactivity_confirmed"] else 0.0)
-        for n in neighbors
-    ) / sum(n["similarity_score"] for n in neighbors)
-    
-    n_evidence = len(confirmed_neighbors)
-    confidence = "high" if n_evidence >= 5 else "moderate" if n_evidence >= 2 else "low"
-    
-    return {
-        "alloreactivity_probability": weighted_score,
-        "confidence": confidence,
-        "n_supporting_clones": n_evidence,
-        "top_match_similarity": neighbors[0]["similarity_score"] if neighbors else None,
-        "top_match_cdr3": neighbors[0]["TRB_cdr3"] if neighbors else None,
-    }
-```
+- `query_similar_tcrs(cdr3_sequence, top_k=20, hla_filter=None, is_regimen=None, confirmed_only=False)` — embed query, search Pinecone with metadata filters (supports hla_a, hla_b, hla_dr)
+- `estimate_alloreactivity(cdr3_sequence, hla_context=None)` — query top-10 neighbors, compute similarity-weighted alloreactivity score. Confidence: high (≥5 confirmed), moderate (≥2), low (<2)
 
 ---
 
