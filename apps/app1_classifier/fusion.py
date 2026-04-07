@@ -13,7 +13,7 @@ Multi-task output heads:
   - Confidence calibration
 """
 
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Optional
 
 import numpy as np
 import torch
@@ -170,9 +170,7 @@ class RejectionClassifierTrainer:
 
         # Loss functions
         self.rejection_loss = AsymmetricTverskyLoss(alpha=tversky_alpha, beta=tversky_beta)
-        self.banff_loss = nn.CrossEntropyLoss(
-            weight=torch.ones(len(BANFF_CLASSES)).to(self.device)
-        )
+        self.banff_loss = nn.CrossEntropyLoss()
         self.response_loss = nn.CrossEntropyLoss()
         self.confidence_loss = nn.MSELoss()
 

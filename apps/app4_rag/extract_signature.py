@@ -4,7 +4,7 @@ Extracts expression profiles of expanded CD8+ T cell clonotypes across
 therapeutically relevant gene panels.
 """
 
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 import numpy as np
 
@@ -123,8 +123,6 @@ def _infer_dominant_phenotype(signature: Dict) -> str:
         return "activated"
     elif exhaustion_score > 1.0 and activation_score < 1.0:
         return "exhausted"
-    elif activation_score > 0.5 and exhaustion_score > 0.5:
-        return "mixed"
     else:
         return "mixed"
 

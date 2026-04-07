@@ -3,9 +3,7 @@ Full training pipeline for App 1 (Rejection Classifier).
 Handles data splitting, training loop, evaluation, checkpointing, and early stopping.
 """
 
-import json
-from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Tuple
 
 import numpy as np
 import torch
@@ -226,7 +224,7 @@ def run_training(
         logger.log_epoch(epoch, avg_train, val_metrics)
 
         if epoch % 10 == 0 or epoch == n_epochs - 1:
-            val_info = f", val_loss={avg_val_loss:.4f}" if val_metrics else ""
+            val_info = f", val_loss={val_metrics['rejection_loss']:.4f}" if val_metrics else ""
             print(f"Epoch {epoch}: train_loss={avg_train['total']:.4f}{val_info}")
 
         if epochs_without_improvement >= patience:

@@ -80,10 +80,10 @@ def extract_ground_truth_cdr3s(cellranger_outputs_dir: str = None) -> list:
         tra_rows = clone_contigs[clone_contigs["chain"] == "TRA"]
         trb_rows = clone_contigs[clone_contigs["chain"] == "TRB"]
 
-        tra_cdr3 = tra_rows["cdr3"].iloc[0] if len(tra_rows) > 0 else ""
-        trb_cdr3 = trb_rows["cdr3"].iloc[0] if len(trb_rows) > 0 else ""
-        trb_v = trb_rows["v_gene"].iloc[0] if len(trb_rows) > 0 else ""
-        trb_j = trb_rows["j_gene"].iloc[0] if len(trb_rows) > 0 else ""
+        tra_cdr3 = tra_rows["cdr3"].iloc[0] if not tra_rows.empty else ""
+        trb_cdr3 = trb_rows["cdr3"].iloc[0] if not trb_rows.empty else ""
+        trb_v = trb_rows["v_gene"].iloc[0] if not trb_rows.empty else ""
+        trb_j = trb_rows["j_gene"].iloc[0] if not trb_rows.empty else ""
 
         if not trb_cdr3:
             logger.warning("Clone %s has no TRB CDR3 — skipping", clone_id)

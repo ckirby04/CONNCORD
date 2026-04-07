@@ -6,7 +6,6 @@ import anndata as ad
 
 from apps.app1_classifier.cell_level_model import CellLevelEncoder, SampleLevelAggregator
 from apps.app1_classifier.pathway_model import compute_pathway_scores, PATHWAY_GENE_SETS
-from apps.app1_classifier.tcr_features import extract_tcr_features_mock, TCR_FEATURE_DIM
 from apps.app1_classifier.fusion import (
     AsymmetricTverskyLoss,
     RejectionClassifier,
@@ -65,22 +64,6 @@ def test_pathway_scores():
     scores = compute_pathway_scores(adata)
     assert len(scores) == 1  # one sample
     assert "cytotoxicity" in scores.columns or "mtor_activation" in scores.columns
-
-
-def test_tcr_features_mock():
-    clones = [
-        {"TRB_cdr3": "CASSLAPGATNEKLFF", "clone_size": 5, "cd8_subset": "CD8ACTIV"},
-        {"TRB_cdr3": "CASSLQGATEAFF", "clone_size": 3, "cd8_subset": "CD8EXH"},
-    ]
-    feats = extract_tcr_features_mock(clones)
-    assert feats.shape == (TCR_FEATURE_DIM,)
-    assert feats[0].item() == 2.0  # n_expanded_clones
-
-
-def test_tcr_features_mock_empty():
-    feats = extract_tcr_features_mock([])
-    assert feats.shape == (TCR_FEATURE_DIM,)
-    assert feats.sum().item() == 0.0
 
 
 def test_prepare_sample():

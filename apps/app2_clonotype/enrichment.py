@@ -109,8 +109,7 @@ def detect_and_enrich(
 
         # Step 3: Collect high-confidence clones for auto-upsert
         if final_allo_prob > auto_upsert_threshold and trb_cdr3:
-            obs = adata.obs
-            sample_obs = obs.iloc[0]
+            sample_obs = adata.obs.iloc[0]
             upsert_candidates.append(TCRRecord(
                 patient_id=patient_id,
                 clone_id=row["clone_id"],

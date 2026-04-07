@@ -2,16 +2,12 @@
 FastAPI router for the Clonotype Expansion Detector (App 2).
 """
 
-import logging
-
 from fastapi import APIRouter, HTTPException
 
 from apps.app2_clonotype.schemas import ExpansionDetectionResult, ClonotypePrediction
 from apps.app2_clonotype.features import build_all_features, build_clone_df
 from apps.app2_clonotype.detector import ClonotypExpansionDetector
 from apps.app2_clonotype.alloreactivity import AlloreactivityPredictor
-
-logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["clonotype"])
 

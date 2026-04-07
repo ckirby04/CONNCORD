@@ -54,7 +54,7 @@ def apply_cell_qc(
         compute_qc_metrics(adata)
 
     gene_counts = adata.obs["n_genes_by_counts"]
-    mt_pct = adata.obs.get("pct_counts_mt", adata.obs.get("pct_counts_mt", 0))
+    mt_pct = adata.obs.get("pct_counts_mt", 0)
 
     qc_pass = (
         (gene_counts >= min_genes)

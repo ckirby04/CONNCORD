@@ -5,7 +5,7 @@ Computes gene set enrichment scores per sample across therapeutically
 relevant pathways, then uses gradient boosting for classification.
 """
 
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 import numpy as np
 import pandas as pd

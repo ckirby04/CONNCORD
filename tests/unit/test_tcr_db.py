@@ -2,6 +2,8 @@
 
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from tcr_db.schemas import AlloreactivityEstimate, SimilarityResult, TCRRecord
 
 
@@ -36,13 +38,11 @@ def test_tcr_record_defaults():
 
 
 def test_tcr_record_rejects_empty_cdr3():
-    import pytest
     with pytest.raises(Exception):
         TCRRecord(patient_id="TXP-002", clone_id="c1", TRB_cdr3="")
 
 
 def test_tcr_record_rejects_invalid_cdr3():
-    import pytest
     with pytest.raises(Exception):
         TCRRecord(patient_id="TXP-002", clone_id="c1", TRB_cdr3="CASS123")
 

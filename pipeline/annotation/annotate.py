@@ -85,27 +85,21 @@ CD8EXP_SIGNATURE_GENES = [
 PATHOGENIC_CD8RM_MARKERS = ["ZNF683", "CD160", "HOPX", "KLRB1", "CXCR6"]
 
 
-def _safe_mean_expression(adata, cell_mask, gene: str) -> float:
-    """Compute mean expression of a gene for masked cells, safely handling sparse matrices."""
-    if gene not in adata.var_names:
-        return 0.0
-    subset = adata[cell_mask, gene]
-    x = subset.X
+def _get_gene_matrix(adata, genes: List[str]) -> np.ndarray:
+    """Get expression matrix for genes, returning (n_cells, n_genes) dense array."""
+    available = [g for g in genes if g in adata.var_names]
+    if not available:
+        return np.zeros((adata.n_obs, 1))
+    x = adata[:, available].X
     if hasattr(x, "toarray"):
         x = x.toarray()
-    return float(np.mean(x))
+    return np.asarray(x)
 
 
-def _score_markers(adata, cell_mask, markers: List[str]) -> float:
-    """Average expression across a set of marker genes."""
-    scores = [_safe_mean_expression(adata, cell_mask, g) for g in markers]
-    return np.mean(scores) if scores else 0.0
-
-
-def annotate_cell_types(adata) -> "adata":
+def annotate_cell_types(adata):
     """
     Assign broad cell type labels based on marker gene expression.
-    Uses Leiden cluster mapping when available, falls back to per-cell scoring.
+    Uses Leiden cluster mapping when available, falls back to vectorized scoring.
     Stores result in adata.obs['cell_type'].
     """
     import pandas as pd
@@ -122,22 +116,18 @@ def annotate_cell_types(adata) -> "adata":
         adata.obs["cell_type"] = pd.Categorical(adata.obs["cell_type"])
         return adata
 
-    # Fallback: per-cell marker scoring (for fixtures / small datasets)
-    cell_types = []
-    for i in range(adata.n_obs):
-        cell_mask = np.zeros(adata.n_obs, dtype=bool)
-        cell_mask[i] = True
+    # Fallback: vectorized marker scoring (for fixtures / small datasets)
+    ct_names = list(CELL_TYPE_MARKERS.keys())
+    score_cols = []
+    for ct, markers in CELL_TYPE_MARKERS.items():
+        mat = _get_gene_matrix(adata, markers)
+        score_cols.append(np.mean(mat, axis=1))
 
-        best_type = "Unknown"
-        best_score = 0.0
-
-        for ct, markers in CELL_TYPE_MARKERS.items():
-            score = _score_markers(adata, cell_mask, markers)
-            if score > best_score:
-                best_score = score
-                best_type = ct
-
-        cell_types.append(best_type)
+    score_matrix = np.column_stack(score_cols)
+    best_idx = np.argmax(score_matrix, axis=1)
+    max_scores = np.max(score_matrix, axis=1)
+    cell_types = [ct_names[i] if max_scores[row] > 0 else "Unknown"
+                  for row, i in enumerate(best_idx)]
 
     adata.obs["cell_type"] = pd.Categorical(cell_types)
     return adata
@@ -161,38 +151,37 @@ def identify_cd8_cells(adata):
     return adata[cd8_mask]
 
 
-def annotate_cd8_subsets(adata) -> "adata":
+def annotate_cd8_subsets(adata):
     """
     Assign CD8+ T cell subset labels for CD8+ cells.
-    Uses paper Figure 3 cluster names exactly.
+    Uses paper Figure 3 cluster names exactly. Vectorized scoring.
     Stores result in adata.obs['cd8_subset'].
     """
     import pandas as pd
 
     cd8_types = ["CD8_T", "Proliferating_T", "CD8+ T cell"]
-    cd8_mask = adata.obs["cell_type"].isin(cd8_types)
-    subsets = pd.Series("none", index=adata.obs.index)
+    cd8_mask = adata.obs["cell_type"].isin(cd8_types).values
+    subsets = np.full(adata.n_obs, "none", dtype=object)
 
-    for i in range(adata.n_obs):
-        if not cd8_mask.iloc[i]:
-            continue
+    if not cd8_mask.any():
+        adata.obs["cd8_subset"] = pd.Categorical(subsets)
+        return adata
 
-        cell_mask = np.zeros(adata.n_obs, dtype=bool)
-        cell_mask[i] = True
+    cd8_adata = adata[cd8_mask]
+    subset_names = list(CD8_SUBSET_MARKERS.keys())
+    score_cols = []
 
-        best_subset = "CD8CIRCM_2"  # fallback to most common
-        best_score = -1.0
+    for criteria in CD8_SUBSET_MARKERS.values():
+        high_mat = _get_gene_matrix(cd8_adata, criteria["high"])
+        high_scores = np.mean(high_mat, axis=1) if criteria["high"] else np.zeros(cd8_adata.n_obs)
+        low_mat = _get_gene_matrix(cd8_adata, criteria["low"])
+        low_scores = np.mean(low_mat, axis=1) if criteria["low"] else np.zeros(cd8_adata.n_obs)
+        score_cols.append(high_scores - low_scores)
 
-        for subset_name, criteria in CD8_SUBSET_MARKERS.items():
-            high_score = _score_markers(adata, cell_mask, criteria["high"]) if criteria["high"] else 0.0
-            low_score = _score_markers(adata, cell_mask, criteria["low"]) if criteria["low"] else 0.0
+    score_matrix = np.column_stack(score_cols)
+    best_idx = np.argmax(score_matrix, axis=1)
+    cd8_labels = [subset_names[i] for i in best_idx]
 
-            score = high_score - low_score
-            if score > best_score:
-                best_score = score
-                best_subset = subset_name
-
-        subsets.iloc[i] = best_subset
-
+    subsets[cd8_mask] = cd8_labels
     adata.obs["cd8_subset"] = pd.Categorical(subsets)
     return adata

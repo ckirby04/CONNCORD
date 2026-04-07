@@ -133,19 +133,15 @@ def estimate_alloreactivity(
     if not neighbors:
         return AlloreactivityEstimate()
 
-    # Weight alloreactivity by similarity score
-    confirmed_neighbors = [n for n in neighbors if n.alloreactivity_confirmed]
-
     total_weight = sum(n.similarity_score for n in neighbors)
     if total_weight <= 0:
         return AlloreactivityEstimate()
 
     weighted_score = sum(
-        n.similarity_score * (1.0 if n.alloreactivity_confirmed else 0.0)
-        for n in neighbors
+        n.similarity_score for n in neighbors if n.alloreactivity_confirmed
     ) / total_weight
 
-    n_evidence = len(confirmed_neighbors)
+    n_evidence = sum(1 for n in neighbors if n.alloreactivity_confirmed)
     if n_evidence >= 5:
         confidence = "high"
     elif n_evidence >= 2:

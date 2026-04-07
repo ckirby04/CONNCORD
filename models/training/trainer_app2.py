@@ -3,9 +3,7 @@ Full training pipeline for App 2 (Clonotype Expansion Detector).
 Handles data prep, model fitting, evaluation, and logging.
 """
 
-import json
-from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Tuple
 
 import numpy as np
 import pandas as pd

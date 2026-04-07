@@ -7,17 +7,17 @@ import json
 import os
 import re
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 
 from dotenv import load_dotenv
 
 load_dotenv()
 
 from apps.app4_rag.build_corpus import build_corpus_from_mock
-from apps.app4_rag.extract_signature import GENE_PANELS, extract_cd8exp_signature, signature_to_text
+from apps.app4_rag.extract_signature import extract_cd8exp_signature, signature_to_text
 from apps.app4_rag.index_corpus import CorpusIndex
 from apps.app4_rag.schemas import ISReport
-from tests.fixtures.mock_literature import LiteratureChunk
+
 
 SYSTEM_PROMPT = """You are a precision transplant immunology clinical decision support system.
 You generate evidence-based immunosuppression adjustment recommendations grounded in published literature.

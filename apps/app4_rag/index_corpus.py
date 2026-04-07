@@ -6,7 +6,7 @@ Supports PubMedBERT embeddings with TF-IDF fallback.
 import json
 from dataclasses import asdict
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import List, Tuple
 
 import numpy as np
 

@@ -6,7 +6,7 @@ Handles chunking, topic tagging, and serialization.
 import json
 from dataclasses import asdict
 from pathlib import Path
-from typing import List, Optional
+from typing import List
 
 from tests.fixtures.mock_literature import LiteratureChunk, get_mock_chunks
 

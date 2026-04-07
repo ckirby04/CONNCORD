@@ -78,8 +78,6 @@ def run_synthetic(app: str = "all", n_epochs: int = 30):
 
 def run_real_data(data_dir: str, clinical_csv: str, vdj_dir: str = None, app: str = "all", n_epochs: int = 50):
     """Run the full pipeline on real Cell Ranger data."""
-    from pathlib import Path
-
     data_path = Path(data_dir)
     clinical_path = Path(clinical_csv)
 

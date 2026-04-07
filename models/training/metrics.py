@@ -3,7 +3,7 @@ Evaluation metrics for transplant AI models.
 Covers both rejection classification and clonotype expansion detection.
 """
 
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List
 
 import numpy as np
 from sklearn.metrics import (
@@ -49,21 +49,17 @@ def binary_classification_metrics(
         "n_total": len(y_true),
     }
 
-    # AUROC (requires both classes present)
+    # AUROC + AUPRC (requires both classes present)
     if len(np.unique(y_true)) > 1:
         metrics["auroc"] = roc_auc_score(y_true, y_prob)
         metrics["sensitivity_at_95spec"] = _sensitivity_at_specificity(y_true, y_prob, 0.95)
         metrics["sensitivity_at_90spec"] = _sensitivity_at_specificity(y_true, y_prob, 0.90)
+        prec_curve, rec_curve, _ = precision_recall_curve(y_true, y_prob)
+        metrics["auprc"] = auc(rec_curve, prec_curve)
     else:
         metrics["auroc"] = float("nan")
         metrics["sensitivity_at_95spec"] = float("nan")
         metrics["sensitivity_at_90spec"] = float("nan")
-
-    # AUPRC
-    if len(np.unique(y_true)) > 1:
-        prec_curve, rec_curve, _ = precision_recall_curve(y_true, y_prob)
-        metrics["auprc"] = auc(rec_curve, prec_curve)
-    else:
         metrics["auprc"] = float("nan")
 
     return metrics
@@ -158,11 +154,7 @@ def expansion_detection_metrics(
     """
     metrics = binary_classification_metrics(y_true, y_scores, threshold)
 
-    # PPV at operating threshold
-    y_pred = (y_scores >= threshold).astype(int)
-    tp = ((y_pred == 1) & (y_true == 1)).sum()
-    fp = ((y_pred == 1) & (y_true == 0)).sum()
-    metrics["ppv_at_threshold"] = tp / max(tp + fp, 1)
+    metrics["ppv_at_threshold"] = metrics["precision"]
 
     # Find threshold for 90% sensitivity
     metrics["threshold_for_90sens"] = _threshold_for_sensitivity(y_true, y_scores, 0.90)
@@ -192,8 +184,8 @@ def _threshold_for_sensitivity(
     y_scores: np.ndarray,
     target_sensitivity: float,
 ) -> float:
-    """Find the lowest threshold that achieves target sensitivity."""
-    thresholds = np.linspace(0, 1, 100)
+    """Find the highest threshold that achieves target sensitivity."""
+    thresholds = np.linspace(1, 0, 100)
     for t in thresholds:
         preds = (y_scores >= t).astype(int)
         sens = recall_score(y_true, preds, zero_division=0)

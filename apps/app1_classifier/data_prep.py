@@ -3,7 +3,7 @@ Data preparation utilities for the Rejection Classifier.
 Bridges AnnData objects to PyTorch tensors for the multi-scale model.
 """
 
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 import numpy as np
 import torch

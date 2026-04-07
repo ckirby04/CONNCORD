@@ -6,11 +6,10 @@ Three complementary feature representations:
   3. Gene expression context — marker gene expression per clonotype
 """
 
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 import numpy as np
 import pandas as pd
-from sklearn.preprocessing import LabelEncoder
 
 # Amino acid properties for CDR3 physicochemical features
 AA_CHARGE = {
@@ -34,14 +33,14 @@ MARKER_GENES = [
 
 def compute_charge(cdr3: str) -> float:
     """Net charge of a CDR3 amino acid sequence."""
-    if not cdr3 or cdr3 == "":
+    if not cdr3:
         return 0.0
     return sum(AA_CHARGE.get(aa, 0) for aa in cdr3) / max(len(cdr3), 1)
 
 
 def compute_hydrophobicity(cdr3: str) -> float:
     """Mean hydrophobicity (Kyte-Doolittle) of a CDR3 sequence."""
-    if not cdr3 or cdr3 == "":
+    if not cdr3:
         return 0.0
     return sum(AA_HYDROPHOBICITY.get(aa, 0) for aa in cdr3) / max(len(cdr3), 1)
 

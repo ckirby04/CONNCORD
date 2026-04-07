@@ -6,7 +6,7 @@ Each training run gets a timestamped directory. Never overwrites prior runs.
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 
 class TrainingLogger:
@@ -21,7 +21,8 @@ class TrainingLogger:
         base_dir: str = "models/evaluation",
         run_name: Optional[str] = None,
     ):
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        self._start_time = datetime.now()
+        timestamp = self._start_time.strftime("%Y%m%d_%H%M%S")
         run_name = run_name or f"{app_name}_{timestamp}"
 
         self.run_dir = Path(base_dir) / run_name
@@ -31,11 +32,10 @@ class TrainingLogger:
         self.app_name = app_name
         self.run_name = run_name
 
-        # Write run metadata
         self._write_json("run_info.json", {
             "app_name": app_name,
             "run_name": run_name,
-            "started_at": datetime.now().isoformat(),
+            "started_at": self._start_time.isoformat(),
             "status": "running",
         })
 

@@ -2,8 +2,6 @@
 API request/response schemas for the RAG endpoint.
 """
 
-from typing import Optional
-
 from pydantic import BaseModel, Field
 
 from apps.app4_rag.schemas import ISReport
