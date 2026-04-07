@@ -1,7 +1,12 @@
 """
-Multi-sample integration pipeline: concatenation, normalization, HVG, batch correction, clustering.
+Multi-sample integration pipeline.
+
+Memory strategy: normalize per-sample, select HVGs to reduce to 3000 genes,
+then concatenate. 13 x 10,000 cells x 3,000 genes fits in 32 GB.
 """
 
+import gc
+import os
 from typing import List, Optional
 
 try:
@@ -12,6 +17,11 @@ try:
 except ImportError:
     HAS_SCANPY = False
 
+INTEGRATED_DIR = os.environ.get(
+    "INTEGRATED_DIR",
+    os.path.expanduser("~/alloscan/data/integrated"),
+)
+
 
 def integrate_samples(
     adatas: List["ad.AnnData"],
@@ -19,86 +29,80 @@ def integrate_samples(
     batch_key: str = "sample_id",
     leiden_resolution: float = 0.5,
     use_harmony: bool = True,
+    output_path: Optional[str] = None,
 ) -> "ad.AnnData":
     """
     Integrate multiple samples into a single AnnData.
 
+    Memory-efficient: normalizes and reduces to HVGs per-sample BEFORE
+    concatenation, keeping peak RAM within 32 GB for 13 samples.
+
     Steps:
-    1. Concatenate all samples
-    2. Normalize and log-transform
-    3. Select highly variable genes
-    4. PCA
-    5. Batch correction (Harmony)
-    6. UMAP + Leiden clustering
-
-    Parameters
-    ----------
-    adatas : list of AnnData
-        Per-sample AnnData objects (must share var_names).
-    n_hvgs : int
-        Number of highly variable genes to select.
-    batch_key : str
-        Column in .obs to use for batch correction.
-    leiden_resolution : float
-        Leiden clustering resolution.
-    use_harmony : bool
-        Whether to apply Harmony batch correction.
-
-    Returns
-    -------
-    Integrated AnnData with UMAP embeddings and cluster labels.
+    1. Per-sample: normalize, log1p, HVG selection (reduce to 3000 genes)
+    2. Concatenate reduced samples
+    3. Re-select HVGs across combined data
+    4. Scale, PCA, Harmony batch correction
+    5. UMAP + Leiden clustering (~16 clusters matching paper Figure 1)
     """
     if not HAS_SCANPY:
         raise ImportError("scanpy required")
 
-    # Concatenate
-    adata = ad.concat(adatas, join="outer")
-    adata.obs_names_make_unique()
+    # Step 1: Per-sample HVG reduction
+    reduced = []
+    sample_ids = []
+    for adata in adatas:
+        sid = adata.obs["sample_id"].iloc[0] if "sample_id" in adata.obs.columns else "unknown"
+        sample_ids.append(sid)
+        sc.pp.normalize_total(adata, target_sum=1e4)
+        sc.pp.log1p(adata)
+        sc.pp.highly_variable_genes(adata, n_top_genes=min(n_hvgs, adata.n_vars), flavor="seurat")
+        adata_reduced = adata[:, adata.var["highly_variable"]].copy()
+        reduced.append(adata_reduced)
 
-    # Store raw counts
-    adata.layers["counts"] = adata.X.copy()
+    # Step 2: Concatenate
+    combined = reduced[0].concatenate(
+        reduced[1:], batch_key=batch_key, batch_categories=sample_ids
+    )
+    del reduced
+    gc.collect()
 
-    # Normalize
-    sc.pp.normalize_total(adata, target_sum=1e4)
-    sc.pp.log1p(adata)
+    # Step 3: Re-select HVGs across combined
+    sc.pp.highly_variable_genes(
+        combined, n_top_genes=min(n_hvgs, combined.n_vars),
+        batch_key=batch_key, flavor="seurat",
+    )
+    combined = combined[:, combined.var["highly_variable"]].copy()
 
-    # HVG selection
-    sc.pp.highly_variable_genes(adata, n_top_genes=min(n_hvgs, adata.n_vars), flavor="seurat_v3",
-                                 layer="counts")
+    # Step 4: Scale + PCA
+    sc.pp.scale(combined, max_value=10)
+    sc.tl.pca(combined, n_comps=50, svd_solver="arpack")
 
-    # Subset to HVGs for dimensionality reduction
-    adata.raw = adata
-    adata_hvg = adata[:, adata.var["highly_variable"]].copy()
-
-    # Scale
-    sc.pp.scale(adata_hvg, max_value=10)
-
-    # PCA
-    sc.tl.pca(adata_hvg, n_comps=50)
-
-    # Batch correction with Harmony
-    if use_harmony and batch_key in adata_hvg.obs.columns:
+    # Harmony batch correction
+    if use_harmony and batch_key in combined.obs.columns:
         try:
             import harmonypy
 
             ho = harmonypy.run_harmony(
-                adata_hvg.obsm["X_pca"], adata_hvg.obs, batch_key
+                combined.obsm["X_pca"], combined.obs, batch_key, max_iter_harmony=30
             )
-            adata_hvg.obsm["X_pca_harmony"] = ho.Z_corr.T
+            combined.obsm["X_pca_harmony"] = ho.Z_corr.T
             use_rep = "X_pca_harmony"
         except ImportError:
             use_rep = "X_pca"
     else:
         use_rep = "X_pca"
 
-    # Neighbors + UMAP + Leiden
-    sc.pp.neighbors(adata_hvg, use_rep=use_rep)
-    sc.tl.umap(adata_hvg)
-    sc.tl.leiden(adata_hvg, resolution=leiden_resolution, key_added="leiden")
+    # Step 5: Neighbors + UMAP + Leiden
+    sc.pp.neighbors(combined, use_rep=use_rep, n_neighbors=15, n_pcs=50)
+    sc.tl.umap(combined)
+    sc.tl.leiden(combined, resolution=leiden_resolution, key_added="leiden_16")
 
-    # Transfer results back to full adata
-    adata.obsm["X_pca"] = adata_hvg.obsm["X_pca"]
-    adata.obsm["X_umap"] = adata_hvg.obsm["X_umap"]
-    adata.obs["leiden"] = adata_hvg.obs["leiden"]
+    # Save if output path provided
+    if output_path is None:
+        os.makedirs(INTEGRATED_DIR, exist_ok=True)
+        output_path = os.path.join(INTEGRATED_DIR, "integrated_all_samples.h5ad")
 
-    return adata
+    combined.write_h5ad(output_path, compression="gzip")
+    print(f"Integrated {combined.n_obs} cells, {combined.n_vars} genes -> {output_path}")
+
+    return combined

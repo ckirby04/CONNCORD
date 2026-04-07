@@ -1,5 +1,6 @@
 """
 Quality control filters for single-cell data.
+Thresholds match Shi et al. JCI 2023 Methods exactly.
 """
 
 from typing import Optional
@@ -26,10 +27,14 @@ def apply_cell_qc(
     adata,
     min_genes: int = 200,
     max_genes: int = 6000,
-    max_mt_pct: float = 20.0,
+    max_mt_pct: float = 25.0,
 ) -> "adata":
     """
     Filter cells based on QC thresholds.
+
+    EXACT thresholds from paper Methods:
+    - "more than 25% [mitochondrial] excluded"
+    - "fewer than 200 genes excluded"
 
     Parameters
     ----------
@@ -39,7 +44,7 @@ def apply_cell_qc(
     max_genes : int
         Maximum genes detected per cell.
     max_mt_pct : float
-        Maximum mitochondrial read percentage.
+        Maximum mitochondrial read percentage (paper: 25%).
 
     Returns
     -------

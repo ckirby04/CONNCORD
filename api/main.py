@@ -13,7 +13,7 @@ load_dotenv()
 
 app = FastAPI(
     title="AlloScan Platform",
-    version="0.2.0",
+    version="0.4.0",
     description="AlloScan — Precision transplant immunology AI platform with TCR similarity database, rejection classifier, and RAG-based immunosuppression advisor.",
 )
 
@@ -41,7 +41,7 @@ def health_check():
     has_pinecone_key = bool(os.environ.get("PINECONE_API_KEY"))
     return {
         "status": "ok",
-        "version": "0.2.0",
+        "version": "0.4.0",
         "anthropic_api_key_set": has_api_key,
         "pinecone_api_key_set": has_pinecone_key,
     }

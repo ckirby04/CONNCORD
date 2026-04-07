@@ -19,15 +19,19 @@ except ImportError:
 # Pathway gene sets relevant to transplant rejection
 PATHWAY_GENE_SETS: Dict[str, List[str]] = {
     "mtor_activation": ["MTOR", "RPTOR", "RICTOR", "RPS6KB1", "EIF4EBP1"],
-    "calcineurin_nfat": ["PPP3CA", "NFATC1", "NFATC2", "FKBP1A"],
+    "mtor_negative_reg": ["TSC1", "TSC2"],  # Low = mTOR hyperactivation -> everolimus
+    "fkbp_calcineurin": ["FKBP1A", "PPP3CA", "NFATC1", "NFATC2"],  # High -> tacrolimus
+    "tnf_family": ["CD27", "TNFRSF9", "CD70"],
     "cd28_costimulation": ["CD28", "CD80", "CD86", "ICOS", "ICOSLG"],
     "cd40_pathway": ["CD40", "CD40LG", "TRAF2", "TRAF6"],
-    "exhaustion": ["TOX", "PDCD1", "HAVCR2", "LAG3", "TIGIT", "CTLA4"],
-    "cytotoxicity": ["PRF1", "GZMB", "GZMK", "GNLY", "FASLG"],
+    "exhaustion": ["TOX", "PDCD1", "HAVCR2", "LAG3", "TIGIT", "NR4A1", "NKG7"],
+    "cytotoxicity": ["PRF1", "GZMB", "GZMH", "GZMK", "GNLY", "FASLG", "KLRD1"],
     "ifn_gamma": ["IFNG", "STAT1", "IRF1", "CXCL9", "CXCL10"],
-    "tnf_signaling": ["TNF", "TNFRSF9", "TRAF1", "BIRC3"],
-    "resident_memory": ["ITGAE", "CXCR6"],
+    "resident_memory": ["ZNF683", "CD69", "ITGAE", "CXCR6", "PRDM1"],
+    "tissue_egress": ["S1PR1", "SELL"],
     "proliferation": ["MKI67", "TOP2A", "CDK1", "PCNA"],
+    "chemokines": ["CCL3", "CCL4", "CCL4L2", "CX3CR1"],
+    "purine_synthesis": ["IMPDH1", "IMPDH2"],
 }
 
 

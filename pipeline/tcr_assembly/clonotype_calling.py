@@ -56,6 +56,9 @@ def _compute_expansion_metrics(adata) -> None:
     clone_counts = adata.obs["clone_id"].value_counts()
 
     adata.obs["clone_id_size"] = adata.obs["clone_id"].map(clone_counts).fillna(0).astype(int)
+    # EXACT expansion definition from paper:
+    # "Clonotypes with identical CDR3alpha/beta sequences present in MORE THAN 2 cells"
+    # Exactly 2 cells = UNEXPANDED. Use strictly > 2, never >= 2.
     adata.obs["is_expanded"] = adata.obs["clone_id_size"] > 2
 
 
