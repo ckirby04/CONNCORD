@@ -8,7 +8,8 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import List
 
-from tests.fixtures.mock_literature import LiteratureChunk, get_mock_chunks
+from apps.app4_rag.schemas import LiteratureChunk
+from tests.fixtures.mock_literature import get_mock_chunks
 
 
 # Valid topic tags

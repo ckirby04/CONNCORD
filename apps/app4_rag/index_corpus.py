@@ -10,7 +10,7 @@ from typing import List, Tuple
 
 import numpy as np
 
-from tests.fixtures.mock_literature import LiteratureChunk
+from apps.app4_rag.schemas import LiteratureChunk
 
 
 class CorpusIndex:

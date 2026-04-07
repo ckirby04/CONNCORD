@@ -3,10 +3,22 @@ Pydantic schemas for the RAG Immunosuppression Advisor (App 4).
 These are API contracts — do not change field names without updating all consumers.
 """
 
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import List, Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
+
+
+@dataclass
+class LiteratureChunk:
+    paper_id: str
+    title: str
+    year: int
+    journal: str
+    section: str
+    text: str
+    topic_tags: List[str] = field(default_factory=list)
 
 
 class DrugAssessment(BaseModel):

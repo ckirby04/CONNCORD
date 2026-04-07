@@ -20,9 +20,11 @@ app = FastAPI(
     description="AlloScan — Precision transplant immunology AI platform with TCR similarity database, rejection classifier, and RAG-based immunosuppression advisor.",
 )
 
+ALLOWED_ORIGINS = os.environ.get("CORS_ORIGINS", "http://localhost:3000,http://localhost:8000").split(",")
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -41,8 +43,6 @@ def health_check():
     return {
         "status": "ok",
         "version": VERSION,
-        "anthropic_api_key_set": bool(os.environ.get("ANTHROPIC_API_KEY")),
-        "pinecone_api_key_set": bool(os.environ.get("PINECONE_API_KEY")),
     }
 
 

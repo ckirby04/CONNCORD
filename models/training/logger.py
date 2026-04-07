@@ -6,7 +6,7 @@ Each training run gets a timestamped directory. Never overwrites prior runs.
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 
 class TrainingLogger:

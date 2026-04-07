@@ -30,8 +30,9 @@ Layer 3 (Decision)       App 4: RAG IS Advisor
 | -- | TCR Similarity Database | **Architecture complete** — Pinecone integration, ESM-2 embeddings |
 | -- | Training infrastructure | **Complete** — train/val split, early stopping, full metrics |
 | -- | End-to-end pipeline | **Complete** — one command: ingest -> QC -> train |
+| -- | Data pipeline | **In progress** — PRJNA974568 FASTQ download running |
 
-**55 tests passing** across all components.
+**55 tests passing** across all components. Last audit: 2026-04-06.
 
 ---
 
@@ -135,7 +136,7 @@ AlloScan/
 │   │   ├── build_corpus.py          # Literature corpus construction
 │   │   ├── index_corpus.py          # FAISS/TF-IDF indexing
 │   │   ├── rag_engine.py            # Retrieval + Claude API + report gen
-│   │   └── schemas.py               # ISReport, DrugAssessment, RiskFlag
+│   │   └── schemas.py               # ISReport, DrugAssessment, RiskFlag, LiteratureChunk
 │   └── app5_longitudinal/           # Longitudinal clone tracker (planned)
 │
 ├── models/
@@ -169,7 +170,7 @@ AlloScan/
 │
 ├── data/drug_targets/               # Drug-gene mapping (5 IS drugs)
 ├── frontend/static/                 # Demo web UI
-└── tests/                           # 40 tests (unit + integration)
+└── tests/                           # 55 tests (unit + integration)
 ```
 
 ---
@@ -208,8 +209,8 @@ Includes alloreactivity predictor trained on 5 Jurkat 76 MLR-confirmed TCRs.
 
 Multi-scale deep learning model combining three biological resolutions:
 - **Scale 1 (Cell):** Gene expression encoder + attention-based MIL aggregation
-- **Scale 2 (Pathway):** 10 gene set enrichment scores + cell composition
-- **Scale 3 (Interaction):** Ligand-receptor co-expression across cell types
+- **Scale 2 (Pathway):** 14 gene set enrichment scores + cell composition
+- **Scale 3 (TCR/Pinecone):** Alloreactivity estimates from TCR Similarity Database
 
 Multi-task output: binary rejection, 7-way Banff class, 3-way treatment response, calibrated confidence. Uses Asymmetric Tversky Loss (alpha=0.7) to maximize sensitivity for missed rejections.
 
@@ -236,10 +237,10 @@ All training runs log to `models/evaluation/<app>_<timestamp>/` with:
 
 ```bash
 pytest tests/ -v
-# 40 tests passing (unit + integration)
+# 55 tests passing (unit + integration)
 ```
 
-Tests cover: schemas, signature extraction, corpus indexing, feature engineering, CDR3 autoencoder, ensemble detector, alloreactivity predictor, cell encoder, attention aggregation, Tversky loss, pathway scores, interaction features, fusion model, training loop, API endpoints.
+Tests cover: schemas, signature extraction, corpus indexing, feature engineering, CDR3 autoencoder, ensemble detector, alloreactivity predictor, cell encoder, attention aggregation, Tversky loss, pathway scores, TCR features, fusion model, training loop, API endpoints.
 
 ---
 

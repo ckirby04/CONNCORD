@@ -106,7 +106,9 @@ CLONOTYPES = [
     {"clone_id": "clonotype_5", "TRA_cdr3": "CAVSGGGADGLTF", "TRB_cdr3": "CASSYRGTEAFF", "size": 1, "expanded": False},
 ]
 
-CD8_SUBSETS = ["CD8ACTIV", "CD8EXP", "CD8EXH", "CD8RM", "CD8NAIVE", "CD8CM", "CD8PROLIF", "CD8IEL", "CD8REG"]
+# Paper Figure 3 subsets only — CD8NAIVE, CD8IEL, CD8REG do not exist in this paper
+# CD8EXP is an expansion status used for RAG signature extraction, not a Figure 3 cluster
+CD8_SUBSETS = ["CD8ACTIV", "CD8EXP", "CD8EXH_1", "CD8EXH_2", "CD8EXH_3", "CD8RM_1", "CD8RM_2", "CD8CIRCM_1", "CD8CIRCM_2", "CD8PROLIF"]
 CELL_TYPES = ["CD8+ T cell", "CD4+ T cell", "NK cell", "B cell", "Monocyte", "Dendritic cell"]
 
 

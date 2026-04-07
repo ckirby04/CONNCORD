@@ -4,19 +4,9 @@ immunology literature. Used for RAG development and testing when the full
 corpus is not yet available.
 """
 
-from dataclasses import dataclass, field
 from typing import List
 
-
-@dataclass
-class LiteratureChunk:
-    paper_id: str
-    title: str
-    year: int
-    journal: str
-    section: str
-    text: str
-    topic_tags: List[str] = field(default_factory=list)
+from apps.app4_rag.schemas import LiteratureChunk
 
 
 MOCK_CHUNKS: List[LiteratureChunk] = [
