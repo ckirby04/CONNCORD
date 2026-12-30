@@ -1,4 +1,6 @@
-# AlloScan
+# CONNCORD
+
+**Compatibility Neural Network for Cellular Organ Rejection Detection** · pronounced *"concord"* · formerly AlloScan
 
 Precision transplant immunology AI platform. Identifies the ~20 CD8+ T cell clones driving kidney allograft rejection, tracks them longitudinally, and recommends evidence-based immunosuppression adjustments — without a biopsy.
 
@@ -40,8 +42,8 @@ Layer 3 (Decision)       App 4: RAG IS Advisor
 
 ```bash
 # Clone
-git clone https://github.com/ckirby04/AlloScan.git
-cd AlloScan
+git clone https://github.com/ckirby04/CONNCORD.git
+cd CONNCORD
 
 # Install dependencies
 pip install -e ".[rag,api,dev]"
@@ -106,7 +108,7 @@ All results log to timestamped directories in `models/evaluation/` with configs,
 ## Repository Structure
 
 ```
-AlloScan/
+CONNCORD/
 ├── pipeline/                        # Data processing pipeline
 │   ├── ingestion/                   # Cell Ranger -> AnnData
 │   ├── qc/                          # Cell/sample QC + doublet detection

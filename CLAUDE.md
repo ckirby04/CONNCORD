@@ -1,4 +1,4 @@
-# CLAUDE.md — AlloScan: Precision Transplant Immunology AI Platform
+# CLAUDE.md — CONNCORD: Precision Transplant Immunology AI Platform
 ### Based on Shi, Burg, Woodle, Hildeman et al. (JCI 2023) | v4
 ### DOI: 10.1172/JCI170191 | NCBI BioProject: PRJNA974568
 ### Full paper: `/documents/JCI 2023 paper by Woodle, Hildeman et al.pdf`
@@ -169,7 +169,7 @@ if __name__ == '__main__':
 
 ## PROJECT OVERVIEW
 
-AlloScan is a precision transplant immunology AI platform. It detects, tracks,
+CONNCORD is a precision transplant immunology AI platform. It detects, tracks,
 and informs clinical decisions about the ~20 expanded CD8+ T cell clonotypes
 (CD8EXP) that drive kidney allograft rejection — without requiring an invasive
 biopsy for routine surveillance.
@@ -839,7 +839,7 @@ Ground truth: ISCAL_3 Figure 8C Venn diagrams:
 from fastapi import FastAPI
 from api.routers import classifier, clonotype, urine, rag, longitudinal, tcr_db
 
-app = FastAPI(title='AlloScan Platform', version='0.4.0')
+app = FastAPI(title='CONNCORD Platform', version='0.4.0')
 app.include_router(classifier.router,   prefix='/v1/classify')
 app.include_router(clonotype.router,    prefix='/v1/clonotype')
 app.include_router(urine.router,        prefix='/v1/urine')

@@ -29,7 +29,7 @@ def run_synthetic(app: str = "all", n_epochs: int = 30):
     from tests.fixtures.conftest import create_synthetic_adata
 
     print("=" * 60)
-    print("  AlloScan Pipeline — Synthetic Data Mode")
+    print("  CONNCORD Pipeline — Synthetic Data Mode")
     print("=" * 60)
 
     # Create synthetic multi-sample dataset
@@ -82,7 +82,7 @@ def run_real_data(data_dir: str, clinical_csv: str, vdj_dir: str = None, app: st
     clinical_path = Path(clinical_csv)
 
     print("=" * 60)
-    print("  AlloScan Pipeline — Real Data Mode")
+    print("  CONNCORD Pipeline — Real Data Mode")
     print("=" * 60)
 
     # Step 1: Ingestion
@@ -194,7 +194,7 @@ def run_real_data(data_dir: str, clinical_csv: str, vdj_dir: str = None, app: st
 
 
 def main():
-    parser = argparse.ArgumentParser(description="AlloScan end-to-end pipeline")
+    parser = argparse.ArgumentParser(description="CONNCORD end-to-end pipeline")
     parser.add_argument("--synthetic", action="store_true", help="Use synthetic fixture data")
     parser.add_argument("--data-dir", type=str, help="Path to Cell Ranger output directories")
     parser.add_argument("--clinical", type=str, help="Path to clinical metadata CSV")

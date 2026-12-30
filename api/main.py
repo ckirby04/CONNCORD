@@ -1,5 +1,5 @@
 """
-FastAPI entrypoint for the AlloScan Platform.
+FastAPI entrypoint for the CONNCORD Platform.
 """
 
 import os
@@ -15,9 +15,9 @@ load_dotenv()
 VERSION = "0.4.0"
 
 app = FastAPI(
-    title="AlloScan Platform",
+    title="CONNCORD Platform",
     version=VERSION,
-    description="AlloScan — Precision transplant immunology AI platform with TCR similarity database, rejection classifier, and RAG-based immunosuppression advisor.",
+    description="CONNCORD — Precision transplant immunology AI platform with TCR similarity database, rejection classifier, and RAG-based immunosuppression advisor.",
 )
 
 ALLOWED_ORIGINS = os.environ.get("CORS_ORIGINS", "http://localhost:3000,http://localhost:8000").split(",")

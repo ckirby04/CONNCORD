@@ -1,7 +1,7 @@
 [project]
-name = "alloscan"
+name = "conncord"
 version = "0.4.0"
-description = "AlloScan — Precision transplant immunology AI platform"
+description = "CONNCORD — Precision transplant immunology AI platform"
 requires-python = ">=3.11"
 dependencies = [
     "pandas>=2.0",
@@ -44,7 +44,7 @@ dev = [
     "ruff>=0.1",
 ]
 all = [
-    "alloscan[core,ml,rag,tcr_db,api,dev]",
+    "conncord[core,ml,rag,tcr_db,api,dev]",
 ]
 
 [build-system]
