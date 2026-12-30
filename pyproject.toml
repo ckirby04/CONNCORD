@@ -1,7 +1,7 @@
 [project]
 name = "conncord"
 version = "0.4.0"
-description = "CONNCORD — Precision transplant immunology AI platform"
+description = "CONNCORD — Research prototype for transplant immunology (not for clinical use)"
 requires-python = ">=3.11"
 dependencies = [
     "pandas>=2.0",

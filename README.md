@@ -2,7 +2,9 @@
 
 **Compatibility Neural Network for Cellular Organ Rejection Detection** · pronounced *"concord"* · formerly AlloScan
 
-Precision transplant immunology AI platform. Identifies the ~20 CD8+ T cell clones driving kidney allograft rejection, tracks them longitudinally, and recommends evidence-based immunosuppression adjustments — without a biopsy.
+> **Research prototype. Not cleared or validated for clinical use, and not for making treatment decisions.** The cell encoder has been pretrained on a public kidney single-cell atlas (Lake et al. 2023); the rejection classifier has not yet been trained or evaluated on transplant samples.
+
+An early-stage research platform for transplant immunology. It is designed to find the small set of expanded CD8+ T cell clones associated with kidney allograft rejection, follow them over time, and summarize the published evidence on immunosuppression options. A long-term goal is to reduce reliance on repeat biopsies.
 
 Built on findings from Woodle, Hildeman et al. (JCI 2023): combined scRNA-Seq and TCR-a/b sequencing of kidney allograft biopsies under tacrolimus, belatacept, and iscalimab maintenance immunosuppression.
 
@@ -16,7 +18,7 @@ Layer 2 (Monitoring)     App 3: Urine Monitor         |  App 5: Longitudinal Tra
 Layer 3 (Decision)       App 4: RAG IS Advisor
 ```
 
-**Clinical workflow:** Patient provides urine sample -> scRNA-Seq/scTCR-Seq processing -> expanded alloreactive clone detection -> comparison to prior samples -> evidence-based IS adjustment report -> transplant nephrologist receives structured report.
+**Intended workflow (not yet built end to end):** Patient provides urine sample -> scRNA-Seq/scTCR-Seq processing -> expanded alloreactive clone detection -> comparison to prior samples -> evidence-based IS adjustment report -> transplant nephrologist receives structured report.
 
 ---
 
@@ -24,7 +26,7 @@ Layer 3 (Decision)       App 4: RAG IS Advisor
 
 | App | Component | Status |
 |-----|-----------|--------|
-| App 4 | RAG IS Advisor | **Fully operational** — live Claude API reports |
+| App 4 | RAG IS Advisor | **Working demo** — generates reports for synthetic patients via the Claude API |
 | App 2 | Clonotype Expansion Detector | **Architecture complete** — 3-model ensemble, ready for data |
 | App 1 | Rejection Classifier | **Architecture complete** — multi-scale DL, ready for data |
 | App 5 | Longitudinal Tracker | Planned |
@@ -220,7 +222,7 @@ Multi-task output: binary rejection, 7-way Banff class, 3-way treatment response
 
 ## Evaluation Metrics
 
-| App | Primary Metric | Clinical Target |
+| App | Primary Metric | Target (not yet measured) |
 |-----|---------------|-----------------|
 | App 1 | AUROC, sensitivity@95% specificity | Sensitivity >= 90% for any rejection |
 | App 2 | Sensitivity, PPV at operating threshold | Maximize detection of expanded clones |

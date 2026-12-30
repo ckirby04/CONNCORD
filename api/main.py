@@ -17,7 +17,7 @@ VERSION = "0.4.0"
 app = FastAPI(
     title="CONNCORD Platform",
     version=VERSION,
-    description="CONNCORD — Precision transplant immunology AI platform with TCR similarity database, rejection classifier, and RAG-based immunosuppression advisor.",
+    description="CONNCORD — Research prototype for transplant immunology with TCR similarity database, rejection classifier, and RAG-based immunosuppression advisor. Not for clinical use.",
 )
 
 ALLOWED_ORIGINS = os.environ.get("CORS_ORIGINS", "http://localhost:3000,http://localhost:8000").split(",")
