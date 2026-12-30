@@ -48,7 +48,7 @@ git clone https://github.com/ckirby04/CONNCORD.git
 cd CONNCORD
 
 # Install dependencies
-pip install -e ".[rag,api,dev]"
+pip install -e ".[core,ml,rag,api,dev]"
 
 # Set up environment
 cp .env.example .env
@@ -73,7 +73,7 @@ When Cell Ranger outputs and clinical metadata are available, one command trains
 
 ```bash
 # Install bioinformatics dependencies
-pip install scanpy scirpy harmonypy scrublet
+pip install scanpy scirpy "harmonypy<0.1" scrublet
 
 # Run the full pipeline
 python scripts/run_pipeline.py \
